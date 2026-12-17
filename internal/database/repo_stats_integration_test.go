@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -28,7 +29,7 @@ func reconcileRepoStats(t *testing.T, pg *PostgresDB) int {
 	total := 0
 
 	for range 20 {
-		n, err := pg.ReconcileRepoStats(context.Background(), 50, time.Hour)
+		n, err := pg.ReconcileRepoStats(context.Background(), 50, time.Hour, true)
 		if err != nil {
 			t.Fatalf("ReconcileRepoStats: %v", err)
 		}
@@ -292,7 +293,7 @@ func TestRepoStatsSurviveAFailedCacheMeasurement(t *testing.T) {
 	job := seedScanJob(t, f.db, f.repo, "a.tgz", "vuln", "grype", "completed", time.Now().UTC())
 	seedVulnResult(t, f.db, job, `[{"id":"CVE-1","severity":"critical"}]`, 1, 0, 0, 0, false)
 
-	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour); err == nil || n != 2 {
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour, true); !errors.Is(err, ErrProxyCacheNotMeasured) || n != 2 {
 		t.Fatalf("ReconcileRepoStats = %d, %v; want both repositories stored and the measurement error", n, err)
 	}
 
@@ -304,7 +305,22 @@ func TestRepoStatsSurviveAFailedCacheMeasurement(t *testing.T) {
 		t.Errorf("proxy: size %d, %d packages; want the last known 100 and 2", s.SizeBytes, s.PackageCount)
 	}
 
-	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour); err == nil || n != 1 {
+	// The repository's usage view does not measure the cache itself either.
+	usage, err := f.pg.GetRepositoryUsage(ctx, proxy)
+	if err != nil {
+		t.Fatalf("GetRepositoryUsage: %v", err)
+	}
+
+	if usage.CacheSizeBytes != 100 || usage.PackageCount != 2 || usage.VersionCount != 2 || usage.LastPublishedAt == nil {
+		t.Errorf("repository usage %+v, want the last known 100 bytes cached, 2 packages and 2 versions", usage)
+	}
+
+	// The rest of the pass leaves the proxy alone, the next one tries it again.
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour, false); err != nil || n != 0 {
+		t.Errorf("ReconcileRepoStats without retries = %d, %v; want nothing left to do", n, err)
+	}
+
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour, true); !errors.Is(err, ErrProxyCacheNotMeasured) || n != 1 {
 		t.Errorf("ReconcileRepoStats = %d, %v; want only the proxy retried", n, err)
 	}
 
@@ -488,7 +504,7 @@ func TestRepoStatsReconcileRepairsDrift(t *testing.T) {
 	mustExec(t, f.db, `DELETE FROM repo_stats WHERE repository_id = $1`, other)
 	mustExec(t, f.db, `DELETE FROM repo_stats_dirty`)
 
-	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour); err != nil || n != 1 {
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour, true); err != nil || n != 1 {
 		t.Fatalf("ReconcileRepoStats = %d, %v; want the one repository without a row", n, err)
 	}
 
@@ -512,7 +528,7 @@ func TestRepoStatsMarksSurviveAFailedPassAndDeletedRepositories(t *testing.T) {
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, err := f.pg.ReconcileRepoStats(cancelled, 50, time.Hour); err == nil {
+	if _, err := f.pg.ReconcileRepoStats(cancelled, 50, time.Hour, true); err == nil {
 		t.Fatal("a cancelled pass must fail")
 	}
 
@@ -576,7 +592,7 @@ func TestRepoStatsConcurrentUploadsLoseNothing(t *testing.T) {
 			default:
 			}
 
-			if _, err := f.pg.ReconcileRepoStats(context.Background(), 50, time.Hour); err != nil {
+			if _, err := f.pg.ReconcileRepoStats(context.Background(), 50, time.Hour, true); err != nil {
 				errs <- err
 
 				return
