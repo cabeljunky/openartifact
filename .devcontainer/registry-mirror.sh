@@ -21,6 +21,18 @@
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
+state=${XDG_STATE_HOME:-$HOME/.local/state}/openartifact
+mkdir -p "$state"
+
+# One run at a time, to its end: the login, the proxy, the daemon and the builder
+# must all get the mirror of the same run. Taken before .env is read, so that a
+# run that waited does not bring back the values from before. Only this script
+# holds it, not the proxy it leaves running (9>&- below).
+exec 9>"$state/registry-mirror.lock"
+flock -n 9 || {
+	echo "registry mirror: waiting for another run of this script to finish"
+	flock 9
+}
 
 # dotenv_value prints the value $1 of a .env line as Compose reads it: quotes,
 # their escapes and a trailing comment are removed. It is only ever text: nothing
@@ -40,6 +52,23 @@ dotenv_value() {
 	fi
 }
 
+# protect_env lets only the owner of .env read it: it holds a token that works at
+# the mirror directly, past the limits of oa-registry-proxy. A plain copy of
+# .env.example is usually readable by every user of the machine. Looked at again
+# after the chmod, which not every mounted file system applies.
+protect_env() {
+	local env_file=$here/.env
+	[ -n "$(find -L "$env_file" -maxdepth 0 -perm /077)" ] || return 0
+	chmod go-rwx "$env_file" 2>/dev/null || true
+	if [ -n "$(find -L "$env_file" -maxdepth 0 -perm /077)" ]; then
+		echo "registry mirror: WARNING: other users may be able to read OA_REGISTRY_TOKEN in .devcontainer/.env" \
+			"and its permissions could not be changed; run on your machine: chmod 600 .devcontainer/.env" >&2
+	else
+		echo "registry mirror: WARNING: other users could read .devcontainer/.env; now only its owner can." \
+			"If someone else may have read OA_REGISTRY_TOKEN, revoke it at the mirror and set a new one" >&2
+	fi
+}
+
 # Read the OA_REGISTRY_* lines of .env without executing it.
 if [ -f "$here/.env" ]; then
 	while IFS= read -r line || [ -n "$line" ]; do
@@ -47,11 +76,10 @@ if [ -f "$here/.env" ]; then
 		OA_REGISTRY_*=*) export "${line%%=*}=$(dotenv_value "${line#*=}")" ;;
 		esac
 	done <"$here/.env"
+	[ -z "${OA_REGISTRY_TOKEN:-}" ] || protect_env
 fi
 
 mirror=${OA_REGISTRY_MIRROR:-}
-state=${XDG_STATE_HOME:-$HOME/.local/state}/openartifact
-mkdir -p "$state"
 proxy_pidfile=$state/registry-proxy.pid
 
 stop_proxy() {
@@ -151,7 +179,9 @@ set_daemon_mirror() {
 }
 
 # lock_route lets one process at a time change the proxy and the daemon's use of it,
-# until it closes file descriptor 8 or ends.
+# until it closes file descriptor 8 or ends. Apart from the lock of the whole run,
+# because guard_proxy needs it: when the proxy ends while the builder is being
+# created, the daemon must not go on using its port until that is done.
 lock_route() {
 	exec 8>"$state/registry-route.lock"
 	flock 8
@@ -295,17 +325,35 @@ builder_is_current() {
 	[ "$(mirror_routes <<<"$live")" = "$(mirror_routes <"$config")" ]
 }
 
+# withdraw_builder sends builds back to the default builder, and so to the
+# registries themselves, and removes oa-mirror. BuildKit has its own routing:
+# stopping the proxy or changing the daemon's mirror does not change where
+# oa-mirror pulls from. Selecting comes first, so that builds have left it also
+# when removing it fails.
+withdraw_builder() {
+	docker buildx inspect oa-mirror >/dev/null 2>&1 || return 0
+	docker buildx use --default default || return 1
+	docker buildx uninstall >/dev/null 2>&1 || true
+	docker buildx rm -f oa-mirror >/dev/null
+}
+
+# The builder and the daemon are withdrawn independently: a failure of the first
+# is kept here until the second is done too.
+builder_withdrawn=true
+require_builder_withdrawn() {
+	"$builder_withdrawn" && return
+	echo "registry mirror: could not remove the builder oa-mirror, it may still pull from the previous mirror" >&2
+	return 1
+}
+
 if [ -z "$mirror" ]; then
 	# First: the login goes also when changing the routing fails.
 	logout_mirror
 	lock_route
+	withdraw_builder || builder_withdrawn=false
 	set_daemon_mirror ""
 	stop_proxy
-	if docker buildx inspect oa-mirror >/dev/null 2>&1; then
-		docker buildx use --default default
-		docker buildx uninstall >/dev/null 2>&1 || true
-		docker buildx rm -f oa-mirror >/dev/null
-	fi
+	require_builder_withdrawn
 	rm -f "$config"
 	echo "registry mirror: none set in .devcontainer/.env; images are pulled from their registries"
 	warn_stale_logins
@@ -316,9 +364,20 @@ for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
 # The daemon uses the proxy's port only once the proxy has it: not while it is
 # replaced below, nor when this script stops on an error before that.
 lock_route
+# What the builder should have: a mirror per registry.
+{
+	echo "# Written by .devcontainer/registry-mirror.sh"
+	for registry in ${OA_REGISTRY_MIRRORED:-docker.io quay.io ghcr.io gcr.io dhi.io mcr.microsoft.com registry.k8s.io public.ecr.aws}; do
+		printf '[registry."%s"]\n  mirrors = ["%s/%s"]\n\n' "$registry" "$mirror" "${registry//./-}"
+	done
+} >"$config"
+# All of the old routing goes before the login, which can fail. A builder with
+# other mirrors would go on pulling from them; one that is current stays.
+builder_is_current || withdraw_builder || builder_withdrawn=false
 set_daemon_mirror ""
-# Before the login, which can fail: the old proxy answers with the old token.
+# The old proxy answers with the old token.
 stop_proxy
+require_builder_withdrawn
 
 if [ -n "${OA_REGISTRY_TOKEN:-}" ]; then
 	logout_mirror "$mirror"
@@ -339,7 +398,7 @@ else
 fi
 
 # docker.io for the daemon: its registry mirror is this proxy.
-OA_REGISTRY_MIRROR=$mirror guard_proxy </dev/null >>"$state/registry-proxy.log" 2>&1 8>&- &
+OA_REGISTRY_MIRROR=$mirror guard_proxy </dev/null >>"$state/registry-proxy.log" 2>&1 8>&- 9>&- &
 proxy_pid=
 for _ in $(seq 1 100); do
 	[ -n "$proxy_pid" ] || proxy_pid=$(cat "$proxy_pidfile" 2>/dev/null || true)
@@ -356,18 +415,9 @@ fi
 set_daemon_mirror http://127.0.0.1:5001
 exec 8>&-
 
-# Builds: a BuildKit builder with a mirror per registry.
-{
-	echo "# Written by .devcontainer/registry-mirror.sh"
-	for registry in ${OA_REGISTRY_MIRRORED:-docker.io quay.io ghcr.io gcr.io dhi.io mcr.microsoft.com registry.k8s.io public.ecr.aws}; do
-		printf '[registry."%s"]\n  mirrors = ["%s/%s"]\n\n' "$registry" "$mirror" "${registry//./-}"
-	done
-} >"$config"
-
+# Builds: a BuildKit builder with the mirrors of $config.
 if ! builder_is_current; then
-	if docker buildx inspect oa-mirror >/dev/null 2>&1; then
-		docker buildx rm -f oa-mirror >/dev/null
-	fi
+	withdraw_builder
 	# A container left without its builder would be taken over as it is.
 	if docker container inspect "$builder_container" >/dev/null 2>&1; then
 		docker rm -f "$builder_container" >/dev/null
