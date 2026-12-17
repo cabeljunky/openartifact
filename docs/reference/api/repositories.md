@@ -127,7 +127,7 @@ Create a new repository (admin only)
 
 Repository activity
 
-Audit events recorded against one repository, newest first, with actor and subject names resolved: uploads, deletions, trash restores and purges, promotions in and out, quarantine and release (readable by anyone who can read the repository), and its creation and settings changes, curation rule changes, cleanup runs with their counts and federation events (repository admins only: global admins, the project's maintainers and owners, delegated repository admins). `category` keeps one or more event types; without it a reader gets every reader category and an admin every event. The server applies the restriction whatever is asked. `package_name` and `version` keep only the events that record that package version. Keyset paging only: follow `next_cursor` while `has_more` is true; no row is counted. Client addresses are never returned; an anonymous caller (public repository) gets no actor names and cannot filter by actor.
+Audit events recorded against one repository, newest first, with actor and subject names resolved: uploads, deletions, trash restores and purges, promotions in and out, quarantine and release, and vulnerability findings detected and resolved by scans (readable by anyone who can read the repository), and its creation and settings changes, curation rule changes, cleanup runs with their counts and federation events (repository admins only: global admins, the project's maintainers and owners, delegated repository admins). `category` keeps one or more event types; without it a reader gets every reader category and an admin every event. The server applies the restriction whatever is asked. `package_name` and `version` keep only the events that record that package version. Keyset paging only: follow `next_cursor` while `has_more` is true; no row is counted. Client addresses are never returned; an anonymous caller (public repository) gets no actor names and cannot filter by actor.
 
 **Security:** `bearerAuth` or `cookieAuth` or .
 
@@ -136,7 +136,7 @@ Audit events recorded against one repository, newest first, with actor and subje
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `name` | path | string | yes | - |
-| `category` | query | string | no | Event types to keep, comma separated or repeated: `uploads`, `deletions`, `trash`, `promotions`, `quarantine` (any reader) and `cleanup`, `settings`, `curation`, `federation` (repository admins only). |
+| `category` | query | string | no | Event types to keep, comma separated or repeated: `uploads`, `deletions`, `trash`, `promotions`, `quarantine`, `scans` (any reader) and `cleanup`, `settings`, `curation`, `federation` (repository admins only). |
 | `package_name` | query | string | no | Exact package name as recorded with the event. |
 | `version` | query | string | no | Exact version as recorded with the event. |
 | `actor` | query | string | no | Case-insensitive substring of the actor name or actor id. |
@@ -1854,6 +1854,7 @@ Start a vulnerability scan for an artifact. The scan runs in the background: pol
 | `400` | Invalid body or unknown scanner | - |
 | `403` | Admin access required | - |
 | `404` | Repository not found | - |
+| `409` | `conflict`: a scan with the same scanners is already running for the artifact, or its result changed while the scan was being started | - |
 | `422` | `no_sbom`: the image has no ingested SBOM | - |
 | `429` | `too_many_scans`: all scan slots are busy; retry later | - |
 
