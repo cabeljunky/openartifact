@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"testing"
@@ -264,6 +265,97 @@ func TestRepoStatsProxyCacheSize(t *testing.T) {
 
 	mustExec(t, f.db, `DELETE FROM proxy_cache_entries WHERE repository_id = $1 AND blob_key = $2`, proxy, digestB)
 	check("after an eviction", 100)
+}
+
+// A proxy cache that cannot be measured holds back neither the security counts of
+// the other repositories nor the other figures of the batch: the last known size
+// stays, and only the proxy waits for the next pass.
+func TestRepoStatsSurviveAFailedCacheMeasurement(t *testing.T) {
+	ctx := context.Background()
+	f := newCatalogFixture(t)
+	proxy := seedRepo(t, f.db, "cache-broken", "npm")
+	mustExec(t, f.db, `UPDATE repositories SET repo_type = 'proxy', upstream_url = 'https://registry.example.com' WHERE id = $1`, proxy)
+
+	cache := func(blob string, size int64) {
+		t.Helper()
+		mustExec(t, f.db, `
+			INSERT INTO proxy_cache_entries (repository_id, cache_key, blob_key, status_code, size_bytes, expires_at)
+			VALUES ($1, $2, $2, 200, $3, now() + interval '1 hour')`, proxy, strings.Repeat(blob, 64), size)
+	}
+
+	cache("a", 100)
+	reconcileRepoStats(t, f.pg)
+
+	// Two sizes whose sum does not fit a bigint make the aggregate fail.
+	cache("b", math.MaxInt64)
+
+	job := seedScanJob(t, f.db, f.repo, "a.tgz", "vuln", "grype", "completed", time.Now().UTC())
+	seedVulnResult(t, f.db, job, `[{"id":"CVE-1","severity":"critical"}]`, 1, 0, 0, 0, false)
+
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour); err == nil || n != 2 {
+		t.Fatalf("ReconcileRepoStats = %d, %v; want both repositories stored and the measurement error", n, err)
+	}
+
+	if s := repoStatsOf(t, f.pg, f.repo); s.Security.Critical != 1 {
+		t.Errorf("security counts %+v, want the new critical finding", s.Security)
+	}
+
+	if s := repoStatsOf(t, f.pg, proxy); s.SizeBytes != 100 || s.PackageCount != 2 {
+		t.Errorf("proxy: size %d, %d packages; want the last known 100 and 2", s.SizeBytes, s.PackageCount)
+	}
+
+	if n, err := f.pg.ReconcileRepoStats(ctx, 50, time.Hour); err == nil || n != 1 {
+		t.Errorf("ReconcileRepoStats = %d, %v; want only the proxy retried", n, err)
+	}
+
+	mustExec(
+		t,
+		f.db,
+		`UPDATE proxy_cache_entries SET size_bytes = 50 WHERE repository_id = $1 AND blob_key = $2`,
+		proxy,
+		strings.Repeat("b", 64),
+	)
+	reconcileRepoStats(t, f.pg)
+
+	if s := repoStatsOf(t, f.pg, proxy); s.SizeBytes != 150 {
+		t.Errorf("size %d after the repair, want 150", s.SizeBytes)
+	}
+}
+
+// During a rolling upgrade a replica of the release before cache sizes can claim a
+// proxy's marks: it stores every figure but the cache size and moves refreshed_at.
+// The next pass measures the cache instead of trusting the row for an hour.
+func TestRepoStatsMeasureTheCacheAfterAnOldReplica(t *testing.T) {
+	f := newCatalogFixture(t)
+	proxy := seedRepo(t, f.db, "cache-rolling", "npm")
+	mustExec(t, f.db, `UPDATE repositories SET repo_type = 'proxy', upstream_url = 'https://registry.example.com' WHERE id = $1`, proxy)
+
+	var want int64
+
+	// In the first round the size was never measured, in the second one it was
+	// measured before the old replica's pass.
+	for i, size := range []int64{100, 4000} {
+		want += size
+
+		mustExec(t, f.db, `
+			INSERT INTO proxy_cache_entries (repository_id, cache_key, blob_key, status_code, size_bytes, expires_at)
+			VALUES ($1, $2, $2, 200, $3, now() + interval '1 hour')`, proxy, strings.Repeat(string(rune('a'+i)), 64), size)
+
+		mustExec(t, f.db, `DELETE FROM repo_stats_dirty`)
+		mustExec(t, f.db, `
+			INSERT INTO repo_stats (repository_id, package_count, refreshed_at) VALUES ($1, 1, now())
+			ON CONFLICT (repository_id) DO UPDATE SET package_count = EXCLUDED.package_count, refreshed_at = EXCLUDED.refreshed_at`, proxy)
+
+		reconcileRepoStats(t, f.pg)
+
+		if s := repoStatsOf(t, f.pg, proxy); s.SizeBytes != want {
+			t.Fatalf("round %d: size %d after the next pass, want %d", i+1, s.SizeBytes, want)
+		}
+
+		if n := reconcileRepoStats(t, f.pg); n != 0 {
+			t.Fatalf("round %d: a measured proxy was recomputed again (%d repositories)", i+1, n)
+		}
+	}
 }
 
 // A group stores nothing: what is pulled through it is cached by the proxy member
