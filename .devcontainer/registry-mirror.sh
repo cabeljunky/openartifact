@@ -22,11 +22,29 @@ set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 
+# dotenv_value prints the value $1 of a .env line as Compose reads it: quotes,
+# their escapes and a trailing comment are removed. It is only ever text: nothing
+# is executed, and $VAR is not expanded.
+dotenv_value() {
+	local value=$1
+	local double='^"(([^"\]|\\.)*)"'
+	local single="^'(([^'\\]|\\\\.)*)'"
+	value=${value#"${value%%[![:space:]]*}"}
+	if [[ "$value" =~ $double ]]; then
+		sed 's/\\\(["\$]\)/\1/g' <<<"${BASH_REMATCH[1]}"
+	elif [[ "$value" =~ $single ]]; then
+		sed "s/\\\\'/'/g" <<<"${BASH_REMATCH[1]}"
+	else
+		value=${value%%[[:space:]]#*}
+		printf '%s\n' "${value%"${value##*[![:space:]]}"}"
+	fi
+}
+
 # Read the OA_REGISTRY_* lines of .env without executing it.
 if [ -f "$here/.env" ]; then
-	while IFS='=' read -r key value; do
-		case "$key" in
-		OA_REGISTRY_*) export "$key=${value%$'\r'}" ;;
+	while IFS= read -r line || [ -n "$line" ]; do
+		case "$line" in
+		OA_REGISTRY_*=*) export "${line%%=*}=$(dotenv_value "${line#*=}")" ;;
 		esac
 	done <"$here/.env"
 fi
@@ -74,111 +92,180 @@ stop_proxy() {
 	rm -f "$state/registry-proxy.pid"
 }
 
+# set_daemon_mirror makes $1 the only registry mirror of dockerd (empty: none) and
+# waits until the running daemon uses it. The daemon is told to reload whenever it
+# does not, also when the file is already right: a start may have been interrupted
+# between the two.
 set_daemon_mirror() {
 	local mirror_url=$1
 	local daemon_config=/etc/docker/daemon.json
+	local current='{}'
 	local desired
 	local daemon_pid
-	local changed=0
+	local active_mirrors
+	local reload=0
 
 	desired=$(mktemp)
-	if [ -f "$daemon_config" ]; then
-		if [ -n "$mirror_url" ]; then
-			sudo jq --arg url "$mirror_url" '.["registry-mirrors"] = [$url]' "$daemon_config" >"$desired"
-		else
-			sudo jq 'del(.["registry-mirrors"])' "$daemon_config" >"$desired"
-		fi
-	else
-		printf '{}\n' >"$desired"
-	fi
-
+	[ ! -f "$daemon_config" ] || current=$(sudo cat "$daemon_config")
+	# None is an empty list: on a reload dockerd keeps its mirrors if the key is missing.
+	jq --arg url "$mirror_url" '.["registry-mirrors"] = (if $url == "" then [] else [$url] end)' <<<"$current" >"$desired"
 	if ! sudo cmp -s "$desired" "$daemon_config"; then
 		sudo install -m 0644 "$desired" "$daemon_config"
-		changed=1
+		reload=1
 	fi
+	rm -f "$desired"
 
 	daemon_pid=$(pgrep -xo dockerd || true)
-	if [ -z "$daemon_pid" ]; then
-		rm -f "$desired"
-		return
-	fi
-	if [ "$changed" -eq 1 ]; then
-		sudo kill -HUP "$daemon_pid"
-	fi
+	[ -n "$daemon_pid" ] || return 0
 
 	for _ in $(seq 1 30); do
-		local active_mirrors
-		if ! active_mirrors=$(docker info --format '{{range .RegistryConfig.Mirrors}}{{println .}}{{end}}' 2>/dev/null); then
-			sleep 1
-			continue
-		fi
-		if [ -n "$mirror_url" ] &&
-			{ grep -Fxq "$mirror_url" <<<"$active_mirrors" || grep -Fxq "${mirror_url%/}/" <<<"$active_mirrors"; }; then
-			rm -f "$desired"
-			return
-		elif [ -z "$mirror_url" ] && ! grep -Fq '127.0.0.1:5001' <<<"$active_mirrors"; then
-			rm -f "$desired"
-			return
+		# Not before the daemon answers: while it starts, SIGHUP would end it.
+		if active_mirrors=$(docker info --format '{{range .RegistryConfig.Mirrors}}{{println .}}{{end}}' 2>/dev/null); then
+			active_mirrors=$(sed -e '/^$/d' -e 's,/$,,' <<<"$active_mirrors")
+			[ "$active_mirrors" = "${mirror_url%/}" ] || reload=1
+			[ "$reload" -eq 1 ] || return 0
+			sudo kill -HUP "$daemon_pid"
+			reload=0
 		fi
 		sleep 1
 	done
-	rm -f "$desired"
 	echo "registry mirror: dockerd did not apply the registry mirror configuration" >&2
 	return 1
 }
 
-# The mirrors this script logged in to, one per line. Routing changes do not
-# end a login: Docker keeps it in ~/.docker across restarts and would go on
-# sending it from builds, so it is logged out when the token is cleared, the
-# mirror changes or the mirror is turned off. Revoking the token itself is done
-# at the mirror.
+# The logins this script installed, one "<mirror> <login_id>" per line. Routing
+# changes do not end a login: Docker keeps it in ~/.docker across restarts and
+# would go on sending it from builds, so it is logged out when the token is
+# cleared, the mirror changes or the mirror is turned off. Revoking the token
+# itself is done at the mirror.
+#
+# The script owns the login, not the host name: a login that matches no record of
+# its host was made by the developer (docker login) and is neither replaced nor
+# logged out. A login is recorded before it is made, so an interrupted start
+# leaves none behind unrecorded; until it succeeds a host can have two records.
 login_record=$state/registry-login
+# The mirrors logout_mirror could not log out of.
+stale_logins=()
+
+hash_login() { sha256sum <<<"$1" | cut -d' ' -f1; }
+
+# login_id prints a hash of the login Docker holds for $1, nothing without one.
+# It fails when the credential store cannot be read.
+login_id() {
+	local docker_config=${DOCKER_CONFIG:-$HOME/.docker}/config.json
+	local helper
+	local login
+	[ -f "$docker_config" ] || return 0
+	helper=$(jq -r --arg host "$1" '.credHelpers[$host] // .credsStore // ""' "$docker_config") || return 1
+	if [ -n "$helper" ]; then
+		if ! login=$(printf '%s' "$1" | "docker-credential-$helper" get 2>/dev/null); then
+			[[ "$login" == *"credentials not found"* ]]
+			return
+		fi
+		login=$(jq -r 'select((.Secret // "") != "") | "\(.Username):\(.Secret)"' <<<"$login") || return 1
+	else
+		login=$(jq -r --arg host "$1" '.auths[$host] // empty |
+			if (.identitytoken // "") != "" then "<token>:" + .identitytoken else .auth // "" | @base64d end' \
+			"$docker_config") || return 1
+	fi
+	[ -n "$login" ] || return 0
+	hash_login "$login"
+}
+
+# owns_login tells whether this script installed the login with login_id $2 of $1.
+owns_login() { [ -f "$login_record" ] && grep -Fxq "$1 $2" "$login_record"; }
+
+# set_login_record replaces the records of $1 with login_id $2 (none: removes them).
+set_login_record() {
+	{
+		[ ! -f "$login_record" ] || awk -v host="$1" '$1 != host' "$login_record"
+		[ -z "${2:-}" ] || printf '%s %s\n' "$1" "$2"
+	} >"$login_record.new"
+	mv "$login_record.new" "$login_record"
+}
 
 # logout_mirror logs out of every recorded mirror but $1 (none: all). A mirror
-# whose logout fails stays recorded, so the next start retries it, also after
-# a login to another mirror (record_login) was added next to it.
+# whose logout fails stays recorded, so the next start retries it.
 logout_mirror() {
 	local keep=${1:-}
+	local hosts=()
 	local host
-	local pending=()
+	local current
 	[ -f "$login_record" ] || return 0
-	while IFS= read -r host || [ -n "$host" ]; do
-		[ -n "$host" ] || continue
-		if [ "$host" = "$keep" ]; then
-			pending+=("$host")
+	mapfile -t hosts < <(awk -v keep="$keep" 'NF && $1 != keep { print $1 }' "$login_record" | sort -u)
+	for host in "${hosts[@]}"; do
+		if ! current=$(login_id "$host"); then
+			stale_logins+=("$host")
+			continue
+		elif [ -z "$current" ]; then
+			: # already logged out
+		elif ! owns_login "$host" "$current"; then
+			echo "registry mirror: kept the login of $host, it is not the one this script installed"
 		elif docker logout "$host" >/dev/null 2>&1; then
 			echo "registry mirror: logged out of $host"
 		else
-			echo "registry mirror: could not log out of $host; will retry on the next start" >&2
-			pending+=("$host")
+			stale_logins+=("$host")
+			continue
 		fi
-	done <"$login_record"
-	if ((${#pending[@]})); then
-		printf '%s\n' "${pending[@]}" | sort -u >"$login_record.new"
-		mv "$login_record.new" "$login_record"
-	else
-		rm -f "$login_record"
-	fi
+		set_login_record "$host"
+	done
+	warn_stale_logins
 }
 
-# record_login adds $1 to the mirrors logged in to, next to those still pending
-# a logout.
-record_login() {
-	[ -f "$login_record" ] && grep -Fxq "$1" "$login_record" && return 0
-	printf '%s\n' "$1" >>"$login_record"
+# warn_stale_logins names the logins that are still there although their mirror
+# is no longer used. Also the last output, so that the routing message before it
+# does not read as if they were gone.
+warn_stale_logins() {
+	local host
+	for host in "${stale_logins[@]}"; do
+		echo "registry mirror: WARNING: could not log out of $host, Docker may still hold its login;" \
+			"the next start retries, or run: docker logout $host" >&2
+	done
+}
+
+# login_mirror logs in to $1 as $2 with token $3.
+login_mirror() {
+	local id
+	printf '%s %s\n' "$1" "$(hash_login "$2:$3")" >>"$login_record"
+	printf '%s' "$3" | docker login "$1" -u "$2" --password-stdin >/dev/null
+	# What Docker stored: a registry may have exchanged the token for another.
+	id=$(login_id "$1")
+	[ -z "$id" ] || set_login_record "$1" "$id"
 }
 
 config=$state/buildkitd.toml
+builder_container=buildx_buildkit_oa-mirror0
+
+# mirror_routes prints the "<registry> <mirror>" pairs of the buildkitd.toml on
+# stdin, sorted: buildx rewrites the file, so only its content can be compared.
+mirror_routes() {
+	awk '/^[ \t]*\[registry\./ { sub(/^[ \t]*\[registry\./, ""); gsub(/["\047\] \t]/, ""); registry = $0 }
+		/^[ \t]*mirrors[ \t]*=/ { sub(/^[^[]*\[/, ""); gsub(/["\047\] \t]/, ""); print registry, $0 }' | sort
+}
+
+# builder_is_current tells whether the BuildKit container of oa-mirror has the
+# mirrors of $config. It reads the file in the container: $config is only what
+# was wanted last, also when a start was interrupted.
+builder_is_current() {
+	local live
+	docker buildx inspect oa-mirror >/dev/null 2>&1 || return 1
+	live=$(docker cp "$builder_container:/etc/buildkit/buildkitd.toml" - 2>/dev/null | tar -xO 2>/dev/null) || return 1
+	[ "$(mirror_routes <<<"$live")" = "$(mirror_routes <"$config")" ]
+}
+
 if [ -z "$mirror" ]; then
+	# First: the login goes also when changing the routing fails.
+	logout_mirror
 	set_daemon_mirror ""
 	stop_proxy
-	logout_mirror
 	if docker buildx inspect oa-mirror >/dev/null 2>&1; then
 		docker buildx use --default default
+		docker buildx uninstall >/dev/null 2>&1 || true
 		docker buildx rm -f oa-mirror >/dev/null
 	fi
-	rm -f "$config" "$config.new"
+	rm -f "$config"
 	echo "registry mirror: none set in .devcontainer/.env; images are pulled from their registries"
+	warn_stale_logins
 	exit 0
 fi
 
@@ -186,9 +273,13 @@ for _ in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
 
 if [ -n "${OA_REGISTRY_TOKEN:-}" ]; then
 	logout_mirror "$mirror"
-	printf '%s' "$OA_REGISTRY_TOKEN" | docker login "$mirror" -u "${OA_REGISTRY_USER:-token}" --password-stdin >/dev/null
-	record_login "$mirror"
-	echo "registry mirror: logged in to $mirror"
+	current_login=$(login_id "$mirror") || current_login=
+	if [ -n "$current_login" ] && ! owns_login "$mirror" "$current_login"; then
+		echo "registry mirror: builds use your own login of $mirror; to use OA_REGISTRY_TOKEN, run: docker logout $mirror && $0"
+	else
+		login_mirror "$mirror" "${OA_REGISTRY_USER:-token}" "$OA_REGISTRY_TOKEN"
+		echo "registry mirror: logged in to $mirror"
+	fi
 else
 	logout_mirror
 	echo "registry mirror: no OA_REGISTRY_TOKEN; pulling from $mirror anonymously"
@@ -213,18 +304,31 @@ set_daemon_mirror http://127.0.0.1:5001
 	for registry in ${OA_REGISTRY_MIRRORED:-docker.io quay.io ghcr.io gcr.io dhi.io mcr.microsoft.com registry.k8s.io public.ecr.aws}; do
 		printf '[registry."%s"]\n  mirrors = ["%s/%s"]\n\n' "$registry" "$mirror" "${registry//./-}"
 	done
-} >"$config.new"
+} >"$config"
 
-if docker buildx inspect oa-mirror >/dev/null 2>&1 && cmp -s "$config" "$config.new"; then
-	rm "$config.new"
-else
-	mv "$config.new" "$config"
-	docker buildx rm -f oa-mirror >/dev/null 2>&1 || true
+if ! builder_is_current; then
+	if docker buildx inspect oa-mirror >/dev/null 2>&1; then
+		docker buildx rm -f oa-mirror >/dev/null
+	fi
+	# A container left without its builder would be taken over as it is.
+	if docker container inspect "$builder_container" >/dev/null 2>&1; then
+		docker rm -f "$builder_container" >/dev/null
+	fi
 	# default-load: results land in the daemon's images, as with the default builder.
 	docker buildx create --name oa-mirror --driver docker-container --driver-opt default-load=true \
 		--buildkitd-config "$config" >/dev/null
 fi
 docker buildx use --default oa-mirror
+# `docker build` (make docker-build) ignores the selected builder unless it is an
+# alias of buildx. Set here, for this container's Docker only: elsewhere the
+# Makefile must not send the checkout to whichever builder is selected.
+docker buildx install >/dev/null 2>&1 ||
+	echo "registry mirror: WARNING: docker build does not use the mirror; run it with BUILDX_BUILDER=oa-mirror" >&2
 docker buildx inspect --bootstrap oa-mirror >/dev/null
+builder_is_current || {
+	echo "registry mirror: the builder oa-mirror does not have the mirrors of $config" >&2
+	exit 1
+}
 
 echo "registry mirror: builds and docker.io pulls go through $mirror"
+warn_stale_logins

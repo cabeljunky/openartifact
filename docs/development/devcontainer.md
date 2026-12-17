@@ -33,8 +33,11 @@ Each registry is expected under a path named after its host, dots as dashes: `do
 - The dev container image is built by your own Docker from `<mirror>/docker-io`: run `docker login <mirror>` on your machine first.
 - Image builds in the container (`docker build`, `make docker-build`, `docker compose ... --build`) run on the BuildKit builder `oa-mirror`, which tries the mirror of each registry in `OA_REGISTRY_MIRRORED` first and the registry itself after.
 - Pulls of the container's Docker daemon (`docker run`, compose, testcontainers, the test backends) take docker.io images from the mirror through a small local proxy (`oa-registry-proxy`; its log is `~/.local/state/openartifact/registry-proxy.log`). The daemon cannot mirror other registries, so it pulls images of `ghcr.io` (Dex) and the others from the registry itself.
+- The local proxy asks for no login, because the Docker daemon cannot send one. Every process in the dev container, and every container you run there with `--network host`, can read the docker.io images your account can read on the mirror. Use a read-only token, and do not forward port 5001.
 
 `.devcontainer/registry-mirror.sh` sets all of this up on every start; run it again after you change `.env`.
+
+The script logs the container's Docker in to the mirror with `OA_REGISTRY_TOKEN`, and out again when you clear the token, change the mirror or turn it off. If you run `docker login <mirror>` in the container yourself, builds use your login and the script leaves it alone. To go back to the token, run `docker logout <mirror>` and then the script.
 
 ## Test and check
 
