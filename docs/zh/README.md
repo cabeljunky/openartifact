@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: d5da165fae5f9d842d9b88c6e8a2221df1acb0e2654c43139e078917dc6c4c9d -->
+<!-- English source sha256: 053380626a918b185c929bbd1aa1e0a5f85cc8cb92b5dbe858ff3a9d4b1bf1d3 -->
 
 # OpenArtifact 文档
 
@@ -111,6 +111,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 | [REST API](integrations/api.md) | OpenAPI 规范、可交互的 API 参考、认证、约定 |
 | [AI 分析](integrations/ai-analysis.md) | 可选的软件包清单 LLM 分析 |
 | [yap](integrations/yap.md) | 用 yap 构建 deb/rpm 包,发布它并从客户端安装 |
+| [Kairos](integrations/kairos.md) | 通过 `quay.io` 代理提供 Kairos 镜像、luet 软件包和 ISO,并为物理隔离的站点建立托管镜像 |
 | [Konflux image-controller](integrations/konflux-image-controller.md) | 让未改动的 Konflux image-controller 通过 Quay 兼容 API 创建仓库、机器人账号和权限 |
 
 ## 参考(仅英文)
