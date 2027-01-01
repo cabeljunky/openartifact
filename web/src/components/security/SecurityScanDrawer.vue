@@ -84,7 +84,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
           <label for="scan-eco" class="mb-1.5 block text-xs font-medium text-muted">{{ t('security.vuln.col.ecosystem') }}</label>
           <select id="scan-eco" v-model="ecosystem" :class="SELECT">
             <option value="" disabled>{{ t('security.vuln.selectEcosystem') }}</option>
-            <option v-for="e in VULN_ECOSYSTEMS" :key="e" :value="e">{{ formatLabel(e) }}</option>
+            <option v-for="e in SCAN_ECOSYSTEMS" :key="e" :value="e">{{ formatLabel(e) }}</option>
           </select>
           <p class="mt-1 text-xs text-muted">{{ t('security.vuln.ecosystemHint') }}</p>
         </div>
@@ -148,6 +148,7 @@ import {
   startVulnScan,
   triggerLicenseScan,
   triggerSecretScan,
+  CONFIG_SCAN_FORMATS,
   VULN_ECOSYSTEMS,
   type FindingType,
   type LicensePolicyViolation,
@@ -183,6 +184,9 @@ const kind = ref<FindingType>('vuln')
 const artifactId = ref('')
 const ecosystem = ref('')
 const selectedScanners = ref<VulnScanner[]>(['osv'])
+// A chart has no advisories: only Trivy checks it.
+const SCAN_ECOSYSTEMS = [...VULN_ECOSYSTEMS, ...CONFIG_SCAN_FORMATS].sort()
+const configScan = computed(() => (CONFIG_SCAN_FORMATS as readonly string[]).includes(ecosystem.value))
 const scannerStatuses = ref<VulnScannerStatus[]>([])
 const content = ref('')
 const manifest = ref('')
@@ -203,6 +207,9 @@ function scannerReady(name: VulnScanner): boolean {
   const status = scannerStatuses.value.find((x) => x.name === name)
   return !status || status.ready
 }
+watch(configScan, (on) => {
+  selectedScanners.value = [on ? 'trivy' : 'osv']
+})
 const unavailableScanners = computed(() => scannerStatuses.value.filter((x) => !x.ready))
 
 async function loadScannerStatuses(forRepo: string): Promise<void> {
@@ -243,7 +250,7 @@ watch(selectedRepo, (next) => {
 
 function onPackageChange(): void {
   const fmt = findPackage(artifactId.value)?.format?.toLowerCase() ?? ''
-  ecosystem.value = (VULN_ECOSYSTEMS as readonly string[]).includes(fmt) ? fmt : ''
+  ecosystem.value = (SCAN_ECOSYSTEMS as readonly string[]).includes(fmt) ? fmt : ''
 }
 
 async function run(): Promise<void> {
