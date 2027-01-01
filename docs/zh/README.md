@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: 5bef0a83b502d5d05a6b83f704a1d08b71cff0994d1075667dfc2e74037658ea -->
+<!-- English source sha256: 451dc25f363ae6442074a235f767a96aeb30793db1f5b57f78358e3404874b17 -->
 
 # OpenArtifact 文档
 
@@ -34,7 +34,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 | [格式矩阵](formats/README.md) | 客户端 URL、托管/代理/组合支持、上传方式、认证 |
 | [客户端设置](formats/client-setup.md) | 每种客户端的配置与发布命令,与 Web UI 由同一份来源生成 |
 | [Ansible](formats/ansible.md) · [Alpine (apk)](formats/apk.md) · [Cargo](formats/cargo.md) · [Composer](formats/composer.md) · [Conan](formats/conan.md) · [Conda](formats/conda.md) · [CRAN (R)](formats/cran.md) · [Debian](formats/debian.md) | 客户端设置与发布 |
-| [CocoaPods](formats/cocoapods.md) · [Docker/OCI](formats/docker.md) · [Git LFS](formats/gitlfs.md) · [Go](formats/go.md) · [Helm](formats/helm.md) · [Hugging Face](formats/huggingface.md) · [Ivy 与 sbt](formats/ivy-sbt.md) · [Maven](formats/maven.md) · [Nix](formats/nix.md) · [Eclipse p2](formats/p2.md) · [Pub](formats/pub.md) | 客户端设置与发布 |
+| [CocoaPods](formats/cocoapods.md) · [Docker/OCI](formats/docker.md) · [Git LFS](formats/gitlfs.md) · [Go](formats/go.md) · [Helm](formats/helm.md) · [Homebrew(英文)](../formats/homebrew.md) · [Hugging Face](formats/huggingface.md) · [Ivy 与 sbt](formats/ivy-sbt.md) · [Maven](formats/maven.md) · [Nix](formats/nix.md) · [Eclipse p2](formats/p2.md) · [Pub](formats/pub.md) | 客户端设置与发布 |
 | [npm](formats/npm.md) · [NuGet](formats/nuget.md) · [Arch Linux](formats/pacman.md) · [PyPI](formats/pypi.md) · [Raw](formats/raw.md) · [RPM](formats/rpm.md) | 客户端设置与发布 |
 | [RubyGems](formats/rubygems.md) · [Swift](formats/swift.md) · [Terraform/OpenTofu](formats/terraform.md) · [Void Linux (xbps)](formats/xbps.md) | 客户端设置与发布 |
 
