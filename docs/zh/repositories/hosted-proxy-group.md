@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: d1436bc56035e2f8ade1da6ee563a8581156aad0f303e6e6befba292a8e40ab8 -->
+<!-- English source sha256: 1e5d8e45409c037bae408129e9457c428ddbb37bad06fd48967803301b63a108 -->
 
 # 托管、代理与组合仓库
 
@@ -59,6 +59,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ## 创建仓库
 
 创建、更新和删除仓库需要管理员主体(否则返回 `403 forbidden`)。
+
+在 Web 界面中,**新建仓库**会列出所有格式。选择当前类型不支持的格式时,类型会随之改变,例如选择 CocoaPods 时变为**代理**。
 
 名称匹配 `^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$`(首字符是字母或数字,所以点只能出现在它之后;仓库可以按它代理的上游仓库命名,例如 `ghcr.io`;已有仓库保留其名称),且不能是 `new`、`settings`、`trash`、`ivy`、`maven`、`raw`、`sbt` 之一(不区分大小写;`400 validation_failed`)。
 
