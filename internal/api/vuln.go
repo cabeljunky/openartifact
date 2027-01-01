@@ -371,6 +371,11 @@ func (h *VulnHandler) handleScan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The plan finds the name and version of a cached chart (withChart).
+	if vuln.ConfigScanned(body.Ecosystem) {
+		name, version = pkg.Name, pkg.Version
+	}
+
 	// Reserve a background-scan slot before creating any state, so a flood of
 	// requests cannot spawn unbounded goroutines or leave rows stuck "scanning".
 	// A handler that forwards its scans runs none, so it has no slot.

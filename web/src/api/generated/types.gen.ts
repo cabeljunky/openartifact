@@ -3778,7 +3778,7 @@ export type VulnScanner = {
 };
 
 /**
- * `package_name` and `package_version` are required, with two exceptions. For a file a proxy repository has cached (`artifact_id` is its id in the package listing) leave `package_version` out: the server reads the name and version from the file and ignores `package_name`. Ecosystem `docker` scans the packages of an image's SBOM: `artifact_id` is then the manifest digest (`sha256:<hex>`). For ecosystem `helm`, `artifact_id` must be the listing id of the stored chart.
+ * `package_name` and `package_version` are required, with two exceptions. For a file a proxy repository has cached (`artifact_id` is its id in the package listing) leave `package_version` out: the server reads the name and version from the file and ignores `package_name`. Ecosystem `docker` scans the packages of an image's SBOM: `artifact_id` is then the manifest digest (`sha256:<hex>`). For ecosystem `helm`, `artifact_id` must be the listing id of the stored chart. For a cached chart without a version, a `package_name` must be the name the listing shows.
  */
 export type VulnScanRequest = {
     artifact_id: string;

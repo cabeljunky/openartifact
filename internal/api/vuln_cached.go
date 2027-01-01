@@ -68,6 +68,11 @@ func (h *VulnHandler) scanPackage(
 		return asked, nil
 	}
 
+	// withChart knows the release a cached chart was fetched for; its file name may not say it.
+	if vuln.ConfigScanned(asked.Ecosystem) && asked.Name != "" {
+		return asked, nil
+	}
+
 	if repo.RepoType != repotype.Proxy || !isUUIDString(artifactID) {
 		return asked, errScanPackageRequired
 	}
@@ -83,6 +88,12 @@ func (h *VulnHandler) scanPackage(
 
 	if blob == nil || blob.SHA256 == "" {
 		return asked, errScanPackageRequired
+	}
+
+	if vuln.ConfigScanned(asked.Ecosystem) {
+		asked.Name = blob.Name
+
+		return asked, nil
 	}
 
 	name, version, ok := proxy.FileCoordinates(repo.Format, blob.Filename)
