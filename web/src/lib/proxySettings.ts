@@ -114,7 +114,7 @@ function secondsError(raw: string, field: 'cacheTtl' | 'negativeCacheTtl' | 'max
   return ''
 }
 
-/** The http(s) URL of a field, or why it is not one. */
+/** The parsed http(s) URL, or the message why it is not one. */
 function parseHttpUrl(s: string): URL | string {
   let u: URL
   try {
@@ -122,8 +122,7 @@ function parseHttpUrl(s: string): URL | string {
   } catch {
     return t('repoDetail.proxy.error.urlInvalid')
   }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return t('repoDetail.proxy.error.urlScheme')
-  return u
+  return u.protocol === 'http:' || u.protocol === 'https:' ? u : t('repoDetail.proxy.error.urlScheme')
 }
 
 /** Why the upstream URL is unacceptable ('' when it is fine). The server also refuses private and metadata hosts. */
