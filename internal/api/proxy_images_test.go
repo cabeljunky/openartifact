@@ -154,7 +154,7 @@ func TestProxyImagesPartialIndex(t *testing.T) {
 	}{
 		"all read, clean":          {index: index(maxProxyIndexPlatforms), scanned: true},
 		"more platforms, clean":    {index: index(maxProxyIndexPlatforms + 1)},
-		"more platforms, findings": {index(maxProxyIndexPlatforms + 1), models.ArtifactSecurity{SecurityCounts: models.SecurityCounts{Low: 1}}, true},
+		"more platforms, findings": {index(maxProxyIndexPlatforms + 1), models.ArtifactSecurity{Low: 1}, true},
 		"more platforms, secret":   {index(maxProxyIndexPlatforms + 1), models.ArtifactSecurity{Secrets: 1}, true},
 		"unreadable index":         {index: "{"},
 	} {
