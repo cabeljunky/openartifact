@@ -21,8 +21,10 @@ type Progress struct {
 	// Applied and Conflicts are added to the peer's totals.
 	Applied   int64
 	Conflicts int64
-	// ClearResync drops the resync request, once the full pass completed.
+	// ClearResync drops the resync request, once the full pass started.
 	ClearResync bool
+	// RepairPass says that the full pass has not reached the end of the log.
+	RepairPass bool
 }
 
 // MarkAttempt records that a pull of the peer started.
@@ -40,9 +42,9 @@ func (s *Store) SaveProgress(ctx context.Context, id string, p Progress) error {
 		`UPDATE federation_peers
 		    SET cursor_seq = $2, remote_head_seq = $3, remote_log_id = $4::uuid, oldest_pending_at = $5,
 		        applied_total = applied_total + $6, conflicts_total = conflicts_total + $7,
-		        resync_requested = resync_requested AND NOT $8
+		        resync_requested = resync_requested AND NOT $8, repair_pass = $9
 		  WHERE id = $1::uuid`,
-		id, p.Cursor, p.RemoteHead, p.RemoteLogID.String(), p.OldestPending, p.Applied, p.Conflicts, p.ClearResync)
+		id, p.Cursor, p.RemoteHead, p.RemoteLogID.String(), p.OldestPending, p.Applied, p.Conflicts, p.ClearResync, p.RepairPass)
 	if err != nil {
 		return fmt.Errorf("save federation progress: %w", err)
 	}
@@ -80,7 +82,8 @@ func (s *Store) MarkFailure(ctx context.Context, id string, cause error, retryIn
 }
 
 // DuePeers lists the enabled peers whose next pull is due: not backing off
-// and, unless a resync is requested, last tried at least poll ago.
+// and, unless a resync is requested, last tried at least poll ago. The peers of
+// a repository in the trash are left out until it is restored.
 func (s *Store) DuePeers(ctx context.Context, poll time.Duration) ([]*Peer, error) {
 	rows, err := s.db.QueryContext(ctx,
 		`SELECT `+peerColumns+` FROM federation_peers p
@@ -88,6 +91,7 @@ func (s *Store) DuePeers(ctx context.Context, poll time.Duration) ([]*Peer, erro
 		    AND (p.next_attempt_at IS NULL OR p.next_attempt_at <= now())
 		    AND (p.resync_requested OR p.last_attempt_at IS NULL
 		         OR p.last_attempt_at <= now() - make_interval(secs => $1::float8))
+		    AND EXISTS (SELECT 1 FROM repositories r WHERE r.id = p.repo_id AND r.deleted_at IS NULL)
 		  ORDER BY p.last_attempt_at NULLS FIRST`, poll.Seconds())
 	if err != nil {
 		return nil, fmt.Errorf("list due federation peers: %w", err)

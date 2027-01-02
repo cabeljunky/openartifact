@@ -163,8 +163,9 @@ type pullCtx struct {
 	codec  Codec
 	// conflicts counts the local changes the pull superseded.
 	conflicts int64
-	// repair is set on a full pass: units that compare equal also get their
-	// missing local blobs refetched (see repairBlobs).
+	// repair is set on a full pass and for the deferred units it may have left:
+	// units that compare equal also get their missing local blobs refetched (see
+	// repairBlobs).
 	repair bool
 	// pending holds the units whose local state is a local change about to
 	// be superseded (see markConflict).
@@ -364,6 +365,10 @@ func (e *Engine) applyFetched(ctx context.Context, pc *pullCtx, key string, dept
 		return outcomeDeferred, deferred("quarantined", err)
 	}
 
+	if errors.Is(err, ErrNotReady) {
+		return outcomeDeferred, deferred("not_ready", err)
+	}
+
 	if err != nil {
 		return 0, err
 	}
@@ -380,6 +385,10 @@ func (e *Engine) applyFetched(ctx context.Context, pc *pullCtx, key string, dept
 	}
 
 	if e.superseded(ctx, pc, ur.Entry) {
+		if pc.repair && !ur.Entry.Tombstone {
+			return e.repairBlobs(ctx, pc, ur.Entry)
+		}
+
 		return outcomeSkipped, nil
 	}
 
@@ -518,7 +527,7 @@ func (e *Engine) stageBlobs(ctx context.Context, pc *pullCtx, key string, blobs 
 
 		sb, err := e.stageBlob(ctx, pc, key, ref, held)
 		if err != nil {
-			cleanupStaged(staged)
+			e.keepStaged(staged)
 
 			return nil, err
 		}
@@ -559,6 +568,19 @@ func (e *Engine) stageBlob(ctx context.Context, pc *pullCtx, key string, ref Blo
 	}
 
 	return &stagedBlob{ref: ref, path: path, size: st.Size()}, nil
+}
+
+// keepStaged puts the finished downloads of a unit that could not be staged as
+// a whole back among the partials, where the next pull finds them complete and
+// only verifies them.
+func (e *Engine) keepStaged(staged []stagedBlob) {
+	for _, s := range staged {
+		e.spool.demote(s.path, s.ref.SHA256)
+	}
+
+	if len(staged) > 0 {
+		e.spool.sweep(time.Now())
+	}
 }
 
 func cleanupStaged(staged []stagedBlob) {

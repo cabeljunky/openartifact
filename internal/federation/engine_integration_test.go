@@ -1437,6 +1437,65 @@ func TestEngineResumesAnInterruptedBlobPull(t *testing.T) {
 	}
 }
 
+// TestEngineKeepsTheFinishedBlobsOfAnInterruptedUnit: a unit with several blobs
+// whose second one fails does not fetch the first one again in the next pull.
+func TestEngineKeepsTheFinishedBlobsOfAnInterruptedUnit(t *testing.T) {
+	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
+	first, second := "the first layer", "the second layer"
+	down := atomic.Bool{}
+
+	// The peer serves both blobs for any unit, the second one only while it is up.
+	a.setIntercept(func(w http.ResponseWriter, r *http.Request, next http.Handler) {
+		switch sha := r.URL.Query().Get("sha256"); {
+		case r.URL.Path != engBlobPath:
+			next.ServeHTTP(w, r)
+		case sha == engSHA(first):
+			_, _ = io.WriteString(w, first)
+		case down.Load():
+			http.Error(w, "storage offline", http.StatusInternalServerError)
+		default:
+			_, _ = io.WriteString(w, second)
+		}
+	})
+
+	repo, err := b.store.RepoByID(engCtx(t), b.repoID)
+	if err != nil {
+		t.Fatalf("load repository: %v", err)
+	}
+
+	pc, err := b.eng.newPullCtx(engCtx(t), b.addPeer(t, a), repo)
+	if err != nil {
+		t.Fatalf("pull context: %v", err)
+	}
+
+	blobs := []BlobRef{
+		{SHA256: engSHA(first), Size: int64(len(first))},
+		{SHA256: engSHA(second), Size: int64(len(second))},
+	}
+
+	down.Store(true)
+
+	if _, err := b.eng.stageBlobs(engCtx(t), pc, "image", blobs); err == nil {
+		t.Fatal("staging succeeded, want the failure of the second blob")
+	}
+
+	down.Store(false)
+
+	staged, err := b.eng.stageBlobs(engCtx(t), pc, "image", blobs)
+	if err != nil {
+		t.Fatalf("second attempt: %v", err)
+	}
+
+	engEqual(t, "staged blobs", len(staged), 2)
+	mustEqualFile(t, staged[0].path, []byte(first))
+	mustEqualFile(t, staged[1].path, []byte(second))
+	engEqual(t, "requests for the first blob", a.count(engBlobPath, func(q url.Values) bool { return q.Get("sha256") == engSHA(first) }), 1)
+
+	// Nothing is left behind once the unit is done with its files.
+	cleanupStaged(staged)
+	engEqual(t, "files left in the spool", len(b.eng.spool.list()), 0)
+}
+
 // TestEngineBlobEndpointRanges: a Range request is served from the BlobStore at
 // the offset, and the unit membership check still comes first.
 func TestEngineBlobEndpointRanges(t *testing.T) {
@@ -1936,6 +1995,85 @@ func TestEngineFullPassTriggers(t *testing.T) {
 	}
 }
 
+// TestEngineInterruptedResyncStillRefetchesMissingBlobs: a resync that fails
+// midway goes on from its cursor in the next pull, and the units after it get
+// their missing bytes back like the ones before.
+func TestEngineInterruptedResyncStillRefetchesMissingBlobs(t *testing.T) {
+	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
+
+	a.put(t, "one", "first")
+	a.put(t, "two", "second")
+
+	peer := b.addPeer(t, a)
+	b.mustPull(t, peer)
+
+	for _, content := range []string{"first", "second"} {
+		if err := b.blobs.Delete(context.Background(), engSHA(content)); err != nil {
+			t.Fatalf("lose the bytes of %q: %v", content, err)
+		}
+	}
+
+	if err := b.store.RequestResync(context.Background(), b.repoID, peer.ID); err != nil {
+		t.Fatalf("request resync: %v", err)
+	}
+
+	a.setIntercept(engFailBlob("two"))
+
+	if err := b.pull(t, peer); err == nil {
+		t.Fatal("the pull succeeded, want it stopped at the blob of unit two")
+	}
+
+	b.mustRead(t, "one", "first")
+
+	a.setIntercept(nil)
+	a.resetRequests()
+	b.mustPull(t, peer)
+
+	b.mustRead(t, "two", "second")
+	engEqual(t, "from-zero log requests of the second pull", a.count(engLogPath, engFromZero), 0)
+
+	// The pass is over: later pulls are ordinary ones.
+	engEqual(t, "repair pass", b.peer(t, peer).RepairPass, false)
+}
+
+// TestEngineDeferredRepairRefetchesTheBlob: a resync sets a unit aside whose
+// bytes the peer lacks too; once the peer has them, the retry stores them here.
+func TestEngineDeferredRepairRefetchesTheBlob(t *testing.T) {
+	ctx := context.Background()
+	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
+
+	a.put(t, "one", "first")
+
+	peer := b.addPeer(t, a)
+	b.mustPull(t, peer)
+
+	for _, s := range []*engSite{a, b} {
+		if err := s.blobs.Delete(ctx, engSHA("first")); err != nil {
+			t.Fatalf("%s: lose the bytes: %v", s.name, err)
+		}
+	}
+
+	if err := b.store.RequestResync(ctx, b.repoID, peer.ID); err != nil {
+		t.Fatalf("request resync: %v", err)
+	}
+
+	b.mustPull(t, peer)
+
+	if d := b.deferred(t, peer); len(d) != 1 || d[0].Reason != "blob_missing" {
+		t.Fatalf("deferred = %+v, want unit one as blob_missing", d)
+	}
+
+	if _, err := a.blobs.Put(ctx, strings.NewReader("first"), map[string]string{"sha256": engSHA("first")}); err != nil {
+		t.Fatalf("store the bytes at the peer again: %v", err)
+	}
+
+	b.makeDue(t, peer)
+	b.mustPull(t, peer)
+
+	b.mustRead(t, "one", "first")
+	engEqual(t, "deferred after the retry", len(b.deferred(t, peer)), 0)
+}
+
 func TestEnginePeerLogIdentityChangeDuringAPullFails(t *testing.T) {
 	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
 	a.put(t, "one", "first")
@@ -2309,6 +2447,38 @@ func TestEngineTombstoneGCRemovesOnlyExpiredTombstones(t *testing.T) {
 	engEqual(t, "live units", a.live(t), map[string]string{"live-old": engSHA("1"), "live-new": engSHA("2")})
 }
 
+// TestEngineCatchesUpWithALogWhoseNewestEntryWasPurged: the head of a log stays
+// where its purged newest tombstone was; a peer that starts from zero has pulled
+// everything there is and must not look behind.
+func TestEngineCatchesUpWithALogWhoseNewestEntryWasPurged(t *testing.T) {
+	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
+
+	a.put(t, "kept", "kept")
+	a.put(t, "gone", "gone")
+	a.trash(t, "gone")
+	a.exec(t, `UPDATE federation_units SET changed_at = now() - interval '40 days' WHERE repo_id = $1 AND unit_key = 'gone'`, a.repoID)
+	a.eng.purgeTombstones(context.Background())
+
+	if a.hasEntry(t, "gone") {
+		t.Fatal("the tombstone was not collected")
+	}
+
+	peer := b.addPeer(t, a)
+	b.mustPull(t, peer)
+
+	got := b.peer(t, peer)
+	if got.State() != PeerOK || got.Backlog() != 0 {
+		t.Errorf("peer = %s with a backlog of %d, want ok with none", got.State(), got.Backlog())
+	}
+
+	engEqual(t, "cursor", got.CursorSeq, a.state(t).HeadSeq)
+
+	// The next change is still pulled.
+	a.put(t, "next", "next")
+	b.mustPull(t, peer)
+	b.mustRead(t, "next", "next")
+}
+
 // ---------------------------------------------------------------------------
 // The worker
 
@@ -2344,6 +2514,28 @@ func TestEngineWorkerPullsPeersAndCollectsTombstones(t *testing.T) {
 	engEqual(t, "applied_total", got.AppliedTotal, int64(2))
 	engEqual(t, "cursor", got.CursorSeq, a.state(t).HeadSeq)
 	engEqual(t, "error count", got.ErrorCount, 0)
+}
+
+func TestDuePeersLeavesOutRepositoriesInTheTrash(t *testing.T) {
+	a, b := newEngSite(t, "site-a", "raw"), newEngSite(t, "site-b", "raw")
+	b.addPeer(t, a)
+
+	due := func() int {
+		peers, err := b.store.DuePeers(context.Background(), time.Second)
+		if err != nil {
+			t.Fatalf("due peers: %v", err)
+		}
+
+		return len(peers)
+	}
+
+	engEqual(t, "due peers", due(), 1)
+
+	b.exec(t, `UPDATE repositories SET deleted_at = now() WHERE id = $1`, b.repoID)
+	engEqual(t, "due peers with the repository in the trash", due(), 0)
+
+	b.exec(t, `UPDATE repositories SET deleted_at = NULL WHERE id = $1`, b.repoID)
+	engEqual(t, "due peers after the restore", due(), 1)
 }
 
 // ---------------------------------------------------------------------------

@@ -38,6 +38,7 @@ func TestDescribeUsesTheFixedVocabulary(t *testing.T) {
 		{"wrapped status", fmt.Errorf("pull: %w", &HTTPError{Status: 502, Body: secret}), "upstream_error (HTTP 502)"},
 		{"deadline", fmt.Errorf("get %s: %w", secret, context.DeadlineExceeded), "timeout"},
 		{"net timeout", &net.OpError{Op: "dial", Err: timeoutError{}}, "timeout"},
+		{"stalled body", fmt.Errorf("get %s: %w", secret, &streamError{err: netutil.ErrBodyStalled}), "timeout"},
 		{"refused", &net.OpError{Op: "dial", Err: errors.New(secret)}, "unreachable"},
 		{"eof", fmt.Errorf("read %s: %w", secret, io.ErrUnexpectedEOF), "unreachable"},
 		{"unknown authority", x509.UnknownAuthorityError{}, "tls"},
@@ -53,6 +54,7 @@ func TestDescribeUsesTheFixedVocabulary(t *testing.T) {
 		{"too long", deferred("digest_mismatch", fmt.Errorf("%w: %s", errBlobTooLong, secret)), "blob_rejected"},
 		{"unit invalid", fmt.Errorf("%w: %s", ErrInvalid, secret), "invalid_unit"},
 		{"quarantined", deferred("quarantined", ErrQuarantined), "quarantined"},
+		{"not ready", deferred("not_ready", ErrNotReady), "not_ready"},
 		{"anything else", errors.New(secret), "internal_error"},
 		{"panic", fmt.Errorf("%w in codec: %s", errPullPanic, secret), "internal_error"},
 	}

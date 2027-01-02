@@ -207,7 +207,10 @@ func (e *Engine) pull(ctx context.Context, peer *Peer, repo *RepoInfo) error {
 		return fmt.Errorf("%w: peer repository is %s, local is %s", errPeerMismatch, info.Format, repo.Format)
 	}
 
-	prog := Progress{Cursor: peer.CursorSeq, RemoteHead: info.HeadSeq, RemoteLogID: info.LogID, OldestPending: peer.OldestPendingAt}
+	prog := Progress{
+		Cursor: peer.CursorSeq, RemoteHead: info.HeadSeq, RemoteLogID: info.LogID, OldestPending: peer.OldestPendingAt,
+		RepairPass: peer.RepairPass, // an interrupted full pass goes on from the cursor
+	}
 
 	if e.needsFullPass(peer, info) {
 		e.Log.Infow(
@@ -223,7 +226,7 @@ func (e *Engine) pull(ctx context.Context, peer *Peer, repo *RepoInfo) error {
 		prog.Cursor = 0
 		prog.OldestPending = nil
 		prog.ClearResync = true
-		pc.repair = true
+		prog.RepairPass = true
 
 		if err := e.Store.SaveProgress(ctx, peer.ID, prog); err != nil {
 			return err
@@ -231,6 +234,8 @@ func (e *Engine) pull(ctx context.Context, peer *Peer, repo *RepoInfo) error {
 
 		prog.ClearResync = false
 	}
+
+	pc.repair = prog.RepairPass
 
 	if info.HeadSeq > prog.Cursor && prog.OldestPending == nil {
 		now := time.Now()
@@ -257,6 +262,10 @@ func (e *Engine) needsFullPass(peer *Peer, info *InfoResponse) bool {
 // cursor after each page and when it fails midway.
 func (e *Engine) drain(ctx context.Context, pc *pullCtx, prog *Progress) (err error) {
 	defer func() {
+		if err == nil {
+			prog.RepairPass = false // the end of the log is reached
+		}
+
 		// Whatever was applied is kept even when the pull failed midway.
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stateWriteTimeout)
 		defer cancel()
@@ -296,8 +305,12 @@ func (e *Engine) drain(ctx context.Context, pc *pullCtx, prog *Progress) (err er
 		}
 
 		if !lr.More {
+			// The head can be past the last entry, when that was a tombstone that
+			// has been purged since. The peer reads its head before the entries,
+			// so nothing up to it is missing from this page.
+			prog.Cursor = max(prog.Cursor, lr.HeadSeq)
+			prog.RemoteHead = prog.Cursor
 			prog.OldestPending = nil
-			prog.RemoteHead = max(lr.HeadSeq, prog.Cursor)
 
 			return nil
 		}
@@ -439,7 +452,7 @@ func isPeerWide(err error) bool {
 			he.Status == http.StatusTooManyRequests || he.Status == http.StatusRequestTimeout
 	case errors.As(err, &ne):
 		return true
-	case errors.Is(err, netutil.ErrBlockedAddress):
+	case errors.Is(err, netutil.ErrBlockedAddress), errors.Is(err, netutil.ErrBodyStalled):
 		return true
 	}
 
@@ -452,6 +465,9 @@ func (e *Engine) retryDeferred(ctx context.Context, pc *pullCtx) error {
 	if err != nil {
 		return err
 	}
+
+	// A unit that a full pass set aside is up to date here and lacks only bytes.
+	pc.repair = true
 
 	for _, d := range due {
 		_, err := e.applyFetched(ctx, pc, d.UnitKey, 0)
