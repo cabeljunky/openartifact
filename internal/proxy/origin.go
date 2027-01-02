@@ -7,6 +7,7 @@ package proxy
 import (
 	"context"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,6 +28,11 @@ const (
 // file still used", not "how often", and a write per download would turn every
 // cache hit into a database write.
 const downloadRefreshInterval = time.Hour
+
+// manifestRefreshInterval is downloadRefreshInterval for the manifests of a
+// docker proxy: the image list orders tags by it and shows the scan of the one
+// pulled last, which an hour would get wrong.
+const manifestRefreshInterval = time.Minute
 
 // requestOrigin is the request behind a cache fill, recorded with the cache
 // entry the fill creates.
@@ -121,14 +127,24 @@ func originFor(ctx context.Context, now time.Time) *models.ProxyCacheOrigin {
 }
 
 // noteDownload records that a request was served from the cache entry, at most
-// once per downloadRefreshInterval. It is best effort: a failure is logged and
-// the download goes on.
-func (s *Service) noteDownload(ctx context.Context, entry *models.ProxyCacheEntry) {
-	if entry.ID == "" || (entry.LastDownloadedAt != nil && time.Since(*entry.LastDownloadedAt) < downloadRefreshInterval) {
+// once per recordInterval. It is best effort: a failure is logged and the
+// download goes on.
+func (s *Service) noteDownload(ctx context.Context, repo *models.Repository, entry *models.ProxyCacheEntry) {
+	interval := recordInterval(repo, entry.CacheKey)
+	if entry.ID == "" || (entry.LastDownloadedAt != nil && time.Since(*entry.LastDownloadedAt) < interval) {
 		return
 	}
 
-	if err := s.db.TouchProxyCacheDownload(ctx, entry.ID, downloadRefreshInterval); err != nil {
+	if err := s.db.TouchProxyCacheDownload(ctx, entry.ID, interval); err != nil {
 		s.log.Warnw("failed to record proxy cache download", "entry", entry.ID, "error", err)
 	}
+}
+
+// recordInterval is how often a download of the cached file key is recorded.
+func recordInterval(repo *models.Repository, key string) time.Duration {
+	if repo.Format == "docker" && path.Base(path.Dir(key)) == "manifests" {
+		return manifestRefreshInterval
+	}
+
+	return downloadRefreshInterval
 }

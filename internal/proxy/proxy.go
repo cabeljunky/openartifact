@@ -646,7 +646,7 @@ type fetchFunc func(ctx context.Context) (*models.ProxyCacheEntry, error)
 func (s *Service) resolveWith(ctx context.Context, repo *models.Repository, key string, fetch fetchFunc) (*resolution, error) {
 	res, err := s.resolveEntry(ctx, repo, key, fetch)
 	if err == nil && res.fromCache {
-		s.noteDownload(ctx, res.entry)
+		s.noteDownload(ctx, repo, res.entry)
 	}
 
 	return res, err

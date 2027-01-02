@@ -7,6 +7,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import type { ProxyImage } from '../../../api/proxyCache'
+import { setLocale } from '../../../i18n'
 import RepoDetailPage from '../../../pages/RepoDetailPage.vue'
 
 const json = (body: unknown): Response => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
@@ -67,6 +68,25 @@ describe('images of a docker proxy', () => {
     const w = await open('docker', 'proxy', [image({})])
     expect(decodeURIComponent(w.find('tbody tr a').attributes('href') ?? '')).toContain(`library/alpine/manifests/${DIGEST}`)
     expect(w.find('tbody tr').text()).toContain('sha256:aaaaaaaaaaaa…')
+  })
+
+  it.each([
+    ['Needs review', { flagged: true, scanned_at: '2026-02-01T00:00:00Z' }],
+    ['Clean', { scanned_at: '2026-02-01T00:00:00Z' }],
+    ['Not scanned', {}],
+  ])('shows %s for an image without vulnerabilities', async (label, over) => {
+    const w = await open('docker', 'proxy', [image(over)])
+    const shown = ['Needs review', 'Clean', 'Not scanned'].filter((s) => w.find('tbody tr').text().includes(s))
+    expect(shown).toEqual([label])
+  })
+
+  it('renames the columns when the language changes', async () => {
+    const w = await open('docker', 'proxy', [image({})])
+    const before = w.find('thead').text()
+    await setLocale('de')
+    await flushPromises()
+    expect(w.find('thead').text()).not.toBe(before)
+    await setLocale('en')
   })
 
   it('asks the server for the search and order in the URL', async () => {

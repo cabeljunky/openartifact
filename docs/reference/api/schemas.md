@@ -1995,7 +1995,7 @@ An image a docker proxy has cached.
 | `flagged` | boolean | yes | - |
 | `last_pulled_at` | string (date-time) | yes | - |
 | `name` | string | yes | Image name below the repository, for example `library/alpine`. |
-| `scanned_at` | string (date-time) | no | Latest completed scan of `digest` or one of its platforms; absent when never scanned. |
+| `scanned_at` | string (date-time) | no | Latest completed scan of `digest` or one of its platforms; absent when never scanned, and when nothing was found but not all platforms could be read (at most 100 are). |
 | `security` | [PackageSecurity](#packagesecurity) | yes | - |
 | `size_bytes` | integer (int64) | yes | Size of the cached layers and configs of the image. Images can share layers. |
 | `tag_count` | integer (int64) | yes | Number of cached tags; 0 for an image cached by digest only. |

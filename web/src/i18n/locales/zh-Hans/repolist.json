@@ -81,6 +81,7 @@
   "rl.members.moveDown": "下移",
   "rl.security.unscanned": "未扫描",
   "rl.security.clean": "无问题",
+  "rl.security.flagged": "需要审核",
   "rl.security.secrets_other": "{n} 个机密",
   "rl.security.more": "另有 {n} 项",
   "rl.security.licenses_other": "{n} 个许可证问题",

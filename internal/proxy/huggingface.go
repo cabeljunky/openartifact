@@ -1014,7 +1014,7 @@ func (c *hfCall) noteFileUse(ctx context.Context, sha string) {
 	}
 
 	if entry != nil && entry.BlobKey != "" {
-		c.s.noteDownload(ctx, entry)
+		c.s.noteDownload(ctx, c.repo, entry)
 	}
 }
 

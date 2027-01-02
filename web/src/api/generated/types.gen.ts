@@ -204,7 +204,7 @@ export type ProxyImage = {
     security: PackageSecurity;
     flagged: boolean;
     /**
-     * Latest completed scan of `digest` or one of its platforms; absent when never scanned.
+     * Latest completed scan of `digest` or one of its platforms; absent when never scanned, and when nothing was found but not all platforms could be read (at most 100 are).
      */
     scanned_at?: string;
 };

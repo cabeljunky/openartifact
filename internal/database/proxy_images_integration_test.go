@@ -45,10 +45,12 @@ func TestListProxyImages(t *testing.T) {
 	cache(hub, "library/alpine/manifests/3.20", hex("2"), index, 1, 1)
 	cache(hub, "library/alpine/manifests/sha256:"+hex("3"), hex("3"), manifest, 1, 0)
 	cache(hub, "library/alpine/manifests/sha256-"+hex("2")+".sig", hex("4"), manifest, 1, 9)
+	cache(hub, "library/alpine/manifests/sha512:"+hex("a")+hex("a"), hex("a"), manifest, 1, 0)
 	cache(hub, "library/alpine/manifests/missing", "", "", 0, 0)
 	cache(hub, "library/alpine/blobs/sha256:"+hex("5"), hex("5"), "", 100, 1)
 	cache(hub, "library/alpine/blobs/sha256:"+hex("6"), hex("6"), "", 20, 1)
-	cache(hub, "library/alpine2/blobs/sha256:"+hex("6"), hex("6"), "", 20, 1) // no manifest: no image
+	cache(hub, "library/alpine/blobs/nested/blobs/sha256:"+hex("b"), hex("b"), "", 5000, 1) // of another image
+	cache(hub, "library/alpine2/blobs/sha256:"+hex("6"), hex("6"), "", 20, 1)               // no manifest: no image
 	cache(hub, "acme/a_b/manifests/sha256:"+hex("7"), hex("7"), manifest, 1, 2)
 	cache(hub, "acme/a_b/manifests/sha256:"+hex("8"), hex("8"), index, 1, 3)
 	cache(other, "elsewhere/manifests/1", hex("9"), manifest, 1, 0)
@@ -94,6 +96,7 @@ func TestListProxyImages(t *testing.T) {
 		"image search":        {models.ProxyImageOptions{Query: "ALP"}, []string{alpine}, 1},
 		"tag search":          {models.ProxyImageOptions{Query: "3.1"}, []string{alpine}, 1},
 		"literal wildcard":    {models.ProxyImageOptions{Query: "a_b"}, []string{acme}, 1},
+		"digest search":       {models.ProxyImageOptions{Query: "sha512"}, []string{}, 0},
 		"signature tag":       {models.ProxyImageOptions{Query: ".sig"}, []string{}, 0},
 		"past the end":        {models.ProxyImageOptions{Page: 9}, []string{}, 2},
 	} {

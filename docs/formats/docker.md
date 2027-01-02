@@ -210,9 +210,12 @@ docker pull HOSTPORT/dockerhub/alpine:3.20            # same image on Docker Hub
 
 ### Images in the cache
 
-The page of a docker proxy opens on the **Images** tab: one row per image that was pulled through the proxy and is still cached, with its tags, the size of its cached layers, when it was last pulled, and the findings of the tag pulled last. For a multi-platform image each count is the highest of its platforms. Search finds images by name or tag. Select a tag to open it. The **Cached items** tab lists every cached file, layers included.
+The page of a docker proxy opens on the **Images** tab: one row per image that was pulled through the proxy and is still cached, with its tags, the size of its cached layers, when it was last pulled, and the findings of the tag pulled last. For a multi-platform image each count is the highest of the platforms read, at most the first 100 of its index. When an image has more and those have no findings, it shows as not scanned. Search finds images by name or tag. Select a tag to open it. The **Cached items** tab lists every cached file, layers included.
 
-- An image leaves the list when the cache evicts it. A tag is evicted once nobody has pulled it for `cache_ttl_seconds` plus `max_stale_seconds` (by default about a week); its content can stay longer, and the image is then listed by digest. Raise `max_stale_seconds` to keep tags listed longer.
+- An image leaves the list when the cache evicts its last manifest. Cached layers alone do not keep it listed.
+- A tag expires `cache_ttl_seconds` after it was last fetched from, or confirmed by, the upstream. It is evicted one hour after `max_stale_seconds` have passed on top of that (by default about a week in all). A pull of an expired tag confirms it again; a pull answered from the cache before that, or a stale one while the upstream is down, does not extend it. Raise `max_stale_seconds` to keep tags listed longer.
+- When the tags are gone, the image is listed by digest only if a manifest pulled by digest is still cached.
+- The time of the last pull is recorded at most once a minute.
 - An image pulled by digest only has no tag: the list shows the digest.
 
 The same list is `GET /api/v1/repositories/{name}/proxy-images`, with `q`, `sort` (`name`, `last_pulled`), `order`, `page` and `limit`. It needs read access to the repository.

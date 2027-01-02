@@ -67,6 +67,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue'
 import FilterBar from '../ui/FilterBar.vue'
 import ListTable, { type ListColumn } from '../ui/ListTable.vue'
 import RelativeTime from '../ui/RelativeTime.vue'
@@ -104,12 +105,12 @@ const list = useListQuery({
   },
 })
 
-const columns: ListColumn[] = [
+const columns = computed<ListColumn[]>(() => [
   { key: 'name', label: t('repoDetail.images.column.image'), sortable: true, grow: true },
   { key: 'tags', label: t('repoDetail.images.column.tags') },
   { key: 'size', label: t('repoDetail.images.column.size'), align: 'end', dropOrder: 2 },
   { key: 'last_pulled', label: t('repoDetail.images.column.lastPulled'), sortable: true },
   { key: 'security', label: t('rl.column.security') },
   { key: 'scanned', label: t('rl.packages.lastScanned'), dropOrder: 1 },
-]
+])
 </script>

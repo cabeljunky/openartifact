@@ -81,6 +81,7 @@
   "rl.members.moveDown": "아래로 이동",
   "rl.security.unscanned": "스캔 안 됨",
   "rl.security.clean": "이상 없음",
+  "rl.security.flagged": "검토 필요",
   "rl.security.secrets_other": "시크릿 {n}개",
   "rl.security.more": "+{n}개 더",
   "rl.security.licenses_other": "라이선스 문제 {n}건",
