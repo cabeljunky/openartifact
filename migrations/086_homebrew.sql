@@ -4,7 +4,7 @@
 
 -- The homebrew format (proxy repositories of Homebrew's index and bottles) joins
 -- the repositories.format list (added NOT VALID; validated in
--- 080_homebrew_validate.no_tx.sql). It keeps everything in the proxy cache.
+-- 086_homebrew_validate.no_tx.sql). It keeps everything in the proxy cache.
 SET LOCAL lock_timeout = '10s';
 
 ALTER TABLE public.repositories DROP CONSTRAINT chk_repo_format;
