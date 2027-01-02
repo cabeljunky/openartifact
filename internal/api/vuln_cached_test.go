@@ -9,15 +9,19 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"strings"
 	"testing"
 
+	pkgrpm "github.com/M0Rf30/pkgformat/rpm"
 	"github.com/go-chi/chi/v5"
 
 	"github.com/openartifact/openartifact/internal/database/models"
+	"github.com/openartifact/openartifact/internal/format/base"
 	"github.com/openartifact/openartifact/internal/vuln"
 )
 
@@ -107,7 +111,12 @@ func TestVulnScan_CachedFileOfAProxy(t *testing.T) {
 		{name: "deb", format: "deb", file: debPath, body: deb, want: debWant},
 		{
 			name: "rpm", format: "rpm", file: "Packages/o/oa-hello-1.0.0-1.x86_64.rpm", body: string(hello),
-			want: vuln.Package{Name: "oa-hello", Version: "1.0.0", Release: "1", Ecosystem: "rpm"},
+			want: vuln.Package{Name: "oa-hello", Version: "1.0.0-1", Release: "1", Ecosystem: "rpm"},
+		},
+		{name: "deb whose name has no version", format: "deb", file: "latest/libssl3.deb", body: deb, want: debWant},
+		{
+			name: "rpm whose name has no version", format: "rpm", file: "latest/hello.rpm", body: string(hello),
+			want: vuln.Package{Name: "oa-hello", Version: "1.0.0-1", Release: "1", Ecosystem: "rpm"},
 		},
 		{
 			name: "npm", format: "npm", file: "@babel/core/-/core-7.0.0.tgz",
@@ -122,6 +131,8 @@ func TestVulnScan_CachedFileOfAProxy(t *testing.T) {
 			want: vuln.Package{Name: "http", Version: "1.2.0", Ecosystem: "pub"},
 		},
 		{name: "index", format: "deb", file: "dists/bookworm/main/binary-amd64/Packages.gz", wantStatus: http.StatusBadRequest},
+		{name: "rpm index", format: "rpm", file: "repodata/repomd.xml", wantStatus: http.StatusBadRequest},
+		{name: "npm packument", format: "npm", file: "@babel/core", wantStatus: http.StatusBadRequest},
 		{name: "other ecosystem", format: "deb", ecosystem: "npm", file: debPath, body: deb, wantStatus: http.StatusBadRequest},
 		{name: "damaged deb", format: "deb", file: debPath, body: "junk", wantStatus: 422, wantCode: "unreadable_artifact"},
 		{name: "file of another repository", format: "deb", id: distroDebID, file: debPath, body: deb, wantStatus: http.StatusBadRequest},
@@ -180,5 +191,61 @@ func TestVulnScan_CachedFileOfAProxy(t *testing.T) {
 				t.Errorf("stored scan of %s@%s, want %s@%s", s.PackageName, s.PackageVersion, tt.want.Name, tt.want.Version)
 			}
 		})
+	}
+}
+
+func TestCachedRPMPackage(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		rpm  pkgrpm.Package
+		want string
+	}{
+		{"no epoch", pkgrpm.Package{Version: "3.0.7", Release: "24.el9"}, "3.0.7-24.el9"},
+		{"epoch", pkgrpm.Package{Version: "3.0.7", Release: "24.el9", Epoch: 1}, "1:3.0.7-24.el9"},
+		{"no version", pkgrpm.Package{Release: "24.el9", Epoch: 1}, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := cachedRPMPackage(&tt.rpm)
+			if got.Version != tt.want || got.Release != tt.rpm.Release || got.Epoch != int(tt.rpm.Epoch) {
+				t.Errorf("got %+v, want version %q with the release and epoch kept", got, tt.want)
+			}
+		})
+	}
+}
+
+// A request opens no cached file while the gate is full, and frees its place
+// when the read failed.
+func TestReadCached_Gate(t *testing.T) {
+	h := (&VulnHandler{cachedReadGate: base.NewGate(1)}).WithBlobs(&memBlobs{content: map[string]string{"blob": "x"}})
+	reads := 0
+	read := func(io.Reader) (vuln.Package, error) {
+		reads++
+
+		if len(h.cachedReadGate) != 1 {
+			t.Error("the file is read without a place in the gate")
+		}
+
+		return vuln.Package{}, errors.New("damaged")
+	}
+
+	if err := h.cachedReadGate.Acquire(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	if _, err := h.readCached(ctx, "blob", read); !errors.Is(err, errCachedReadCanceled) || reads != 0 {
+		t.Fatalf("full gate: err = %v after %d reads, want the request canceled before any", err, reads)
+	}
+
+	h.cachedReadGate.Release()
+
+	if _, err := h.readCached(t.Context(), "blob", read); !errors.Is(err, errCachedPackageUnreadable) || reads != 1 {
+		t.Fatalf("free gate: err = %v after %d reads, want one failed read", err, reads)
+	}
+
+	if len(h.cachedReadGate) != 0 {
+		t.Error("the failed read kept its place in the gate")
 	}
 }

@@ -113,6 +113,9 @@ type VulnHandler struct {
 	// blobs reads the cached package files of proxy repositories (WithBlobs).
 	blobs vuln.BlobReader
 
+	// cachedReadGate bounds the cached packages read at once (readCached).
+	cachedReadGate base.Gate
+
 	// publisher, when set, announces scan.completed, vulnerability.found and
 	// quarantine.changed (scan_events.go).
 	publisher webhook.Publisher
@@ -217,10 +220,11 @@ func NewVulnHandler(db VulnStore, log *logger.Logger, evaluator *auth.Evaluator,
 	}
 
 	return &VulnHandler{
-		repoAccess: newRepoAccess(db, log, evaluator),
-		scanSem:    make(chan struct{}, maxConcurrentVulnScans),
-		importGate: base.NewGate(maxConcurrentImportParses),
-		rescanWake: make(chan struct{}, 1),
+		repoAccess:     newRepoAccess(db, log, evaluator),
+		scanSem:        make(chan struct{}, maxConcurrentVulnScans),
+		importGate:     base.NewGate(maxConcurrentImportParses),
+		cachedReadGate: base.NewGate(maxConcurrentCachedReads),
+		rescanWake:     make(chan struct{}, 1),
 		// An owed scan can fail fast (an SBOM that does not read) and be owed
 		// again: the gap keeps freed slots from restarting it in a loop.
 		rescanWakeGap: 15 * time.Second,
