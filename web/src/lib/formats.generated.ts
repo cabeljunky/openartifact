@@ -11,7 +11,7 @@ export const FORMAT_IDS = ['ansible', 'apk', 'cargo', 'cocoapods', 'composer', '
 export type FormatId = (typeof FORMAT_IDS)[number]
 
 /** Formats that can be created as hosted repositories (the rest are proxy and group only). */
-export const HOSTED_FORMATS: readonly FormatId[] = ['ansible', 'apk', 'cargo', 'composer', 'conan', 'conda', 'cran', 'deb', 'docker', 'gitlfs', 'go', 'helm', 'ivy', 'maven', 'nix', 'npm', 'nuget', 'pacman', 'pub', 'pypi', 'raw', 'rpm', 'rubygems', 'sbt', 'swift', 'terraform', 'xbps']
+export const HOSTED_FORMATS: readonly FormatId[] = ['ansible', 'apk', 'cargo', 'composer', 'conan', 'conda', 'cran', 'deb', 'docker', 'gitlfs', 'go', 'helm', 'homebrew', 'ivy', 'maven', 'nix', 'npm', 'nuget', 'pacman', 'pub', 'pypi', 'raw', 'rpm', 'rubygems', 'sbt', 'swift', 'terraform', 'xbps']
 
 /** Formats that can be created as proxy repositories. */
 export const PROXY_FORMATS: readonly FormatId[] = ['ansible', 'apk', 'cargo', 'cocoapods', 'composer', 'conan', 'conda', 'cran', 'deb', 'docker', 'go', 'helm', 'homebrew', 'huggingface', 'ivy', 'maven', 'nix', 'npm', 'nuget', 'p2', 'pacman', 'pub', 'pypi', 'raw', 'rpm', 'rubygems', 'sbt', 'swift', 'terraform', 'xbps']

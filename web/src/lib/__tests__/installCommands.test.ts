@@ -450,6 +450,13 @@ describe('homebrew', () => {
     expect(brew!.publish).toBeUndefined()
     expect(pullCommand('homebrew', origin, 'brew', 'openssl@3', '3.5.10')).toBe('brew install openssl@3')
   })
+  it('points the formula of a tap at the bottles of a hosted repository', () => {
+    const [brew] = clientSetup('homebrew', origin, 'brew')
+    expect(brew!.configure).toContain('root_url "https://oa.example/repos/brew/bottles"')
+    expect(brew!.configure).toContain('machine oa.example login')
+    expect(brew!.configure).not.toContain('HOMEBREW_API_DOMAIN')
+    expect(brew!.publish).toContain('-T PACKAGE--1.0.0.arm64_tahoe.bottle.tar.gz https://oa.example/repos/brew/bottles/')
+  })
 })
 
 describe('huggingface', () => {

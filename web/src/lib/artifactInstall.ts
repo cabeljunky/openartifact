@@ -24,7 +24,7 @@ export interface InstallBlock {
  * Everything the install block of the artifact page shows, built from the
  * real server origin. `pkg` is the listed package name (for Docker the full
  * image path, `<repo>/<image path>`); `sha256` is the primary file's checksum.
- * `releaseName` is the package a proxy recorded for a cached file: Homebrew files
+ * `releaseName` is the package a proxy recorded for a cached file: cached Homebrew files
  * are listed by their cache path, which `brew install` does not take.
  */
 export function installBlock(
@@ -37,7 +37,7 @@ export function installBlock(
   repoType = 'hosted',
   releaseName?: string,
 ): InstallBlock {
-  const name = format === 'homebrew' ? releaseName : pkg
+  const name = format === 'homebrew' && repoType === 'proxy' ? releaseName : pkg
   const commands: InstallCommand[] = name ? [{ id: 'tag', code: pullCommand(format, origin, repo, name, version, repoType) }] : []
   if (format === 'docker' && sha256) {
     const pinned = dockerDigestPull(origin, pkg, sha256)

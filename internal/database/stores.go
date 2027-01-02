@@ -98,6 +98,7 @@ type PostgresDB struct {
 	*QuayStore
 	*GitLFSStore
 	*CRANStore
+	*HomebrewStore
 	*PackageDependencyStore
 	// STORES-STRUCT
 }
@@ -179,6 +180,7 @@ func newPostgresDB(c *core) *PostgresDB {
 		QuayStore:              &QuayStore{core: c},
 		GitLFSStore:            &GitLFSStore{core: c},
 		CRANStore:              &CRANStore{core: c},
+		HomebrewStore:          &HomebrewStore{core: c},
 		PackageDependencyStore: &PackageDependencyStore{core: c},
 		// STORES-INIT
 	}

@@ -766,7 +766,12 @@ func CocoaPodsBuilder(c target) []Snippet {
 // HomebrewBuilder configures brew. HOMEBREW_ARTIFACT_DOMAIN rather than
 // HOMEBREW_BOTTLE_DOMAIN: only the former sends a token for the bottles. brew
 // has no credentials for the index: a private repository serves it the bottles only.
+// A hosted repository holds the bottles of a tap's formulae, which name it.
 func HomebrewBuilder(c target) []Snippet {
+	if c.repoType != typeProxy {
+		return homebrewHosted(c)
+	}
+
 	return []Snippet{{
 		Client: "Homebrew",
 		Configure: fmt.Sprintf(
@@ -774,6 +779,27 @@ func HomebrewBuilder(c target) []Snippet {
 				"\n\n# fail instead of downloading bottles from ghcr.io directly\nexport HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK=1"+
 				"\n\n# private repository: uncomment and set your token for the bottles\n# export HOMEBREW_DOCKER_REGISTRY_TOKEN=<TOKEN>"+
 				"\n\n# install\nbrew update\nbrew install PACKAGE",
+			c.base,
+		),
+	}}
+}
+
+// homebrewHosted is the setup of a hosted repository. brew ignores ~/.netrc for
+// downloads unless HOMEBREW_CURLRC names a curl configuration that enables it.
+func homebrewHosted(c target) []Snippet {
+	return []Snippet{{
+		Client: "Homebrew",
+		Configure: fmt.Sprintf(
+			"# the formula in your tap\nbottle do\n  root_url \"%s/bottles\"\n  sha256 arm64_tahoe: \"<SHA256>\"\nend"+
+				"\n\n# private repository: ~/.netrc (chmod 600)\nmachine %s login <USERNAME> password <TOKEN>"+
+				"\n\n# private repository: let brew read ~/.netrc\necho netrc > ~/.brew-curlrc\nexport HOMEBREW_CURLRC=~/.brew-curlrc"+
+				"\n\n# install\nbrew tap OWNER/TAP TAP_GIT_URL\nbrew trust OWNER/TAP\nbrew install OWNER/TAP/PACKAGE",
+			c.base, c.host,
+		),
+		Publish: fmt.Sprintf(
+			"brew install --build-bottle OWNER/TAP/PACKAGE\nbrew bottle --json --root-url=%[1]s/bottles OWNER/TAP/PACKAGE\n"+
+				"curl -u <USERNAME>:<TOKEN> -T PACKAGE--1.0.0.arm64_tahoe.bottle.tar.gz %[1]s/bottles/"+
+				"\n\n# add the bottle block to the formula, then push the tap\nbrew bottle --merge --write PACKAGE--1.0.0.arm64_tahoe.bottle.json",
 			c.base,
 		),
 	}}

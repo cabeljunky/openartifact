@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package homebrew holds the grammar of a Homebrew mirror: the paths brew asks
-// for, the checks of the documents they name, and the release a bottle states.
+// Package homebrew holds the grammar of Homebrew repositories: the paths brew asks
+// a mirror for, the checks of the documents they name, the file names of hosted
+// bottles, and the release a bottle states.
 package homebrew
 
 import (
@@ -140,12 +141,12 @@ func BottleRelease(r io.Reader, image string) (string, string, bool) {
 		return "", "", false
 	}
 
-	parts := strings.Split(strings.TrimPrefix(head.Name, "./"), "/")
-	if len(parts) < 2 || parts[1] == "" || parts[1] == ".." || !strings.EqualFold(imageName(parts[0]), image) {
+	formula, version, ok := releaseOf(head.Name)
+	if !ok || !strings.EqualFold(imageName(formula), image) {
 		return "", "", false
 	}
 
-	return parts[0], parts[1], true
+	return formula, version, true
 }
 
 // imageName is the image name Homebrew gives a formula: "openssl@3" is

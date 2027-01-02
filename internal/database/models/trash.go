@@ -43,6 +43,7 @@ const (
 	TrashKindDeb               TrashKind = "deb_package"
 	TrashKindGitLFS            TrashKind = "gitlfs_object"
 	TrashKindCRAN              TrashKind = "cran_package"
+	TrashKindHomebrew          TrashKind = "homebrew_bottle"
 	TrashKindSwift             TrashKind = "swift_release"
 	TrashKindXbps              TrashKind = "xbps_package"
 )

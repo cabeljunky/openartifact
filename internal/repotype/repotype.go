@@ -290,7 +290,7 @@ var specs = [...]Spec{
 		Versioning: VersionSemver, PURLType: "helm", ConfigScan: true,
 	},
 	{
-		Name: "homebrew", Proxy: true, NoHosted: true, DefaultUpstream: "https://formulae.brew.sh",
+		Name: "homebrew", Proxy: true, Mount: MountGuarded, DefaultUpstream: "https://formulae.brew.sh",
 	},
 	{
 		Name: "huggingface", Proxy: true, Group: true, NoHosted: true, DefaultUpstream: "https://huggingface.co",

@@ -119,7 +119,7 @@ describe('TrashList', () => {
       expect(select.find('option[value="xbps_package"]').text()).toBe('XBPS package')
       expect(select.find('option[value="repository"]').exists()).toBe(!scoped)
       const values = select.findAll<HTMLOptionElement>('option').map((o) => o.element.value)
-      expect(values).toHaveLength(scoped ? 29 : 30)
+      expect(values).toHaveLength(scoped ? 30 : 31)
       expect(new Set(values).size).toBe(values.length)
       for (const kind of ['swift_release', 'xbps_package']) {
         await select.setValue(kind)

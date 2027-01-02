@@ -293,6 +293,7 @@
   "trash.kind.gitlfs_object": "Git LFS 对象",
   "trash.kind.go_module": "Go 模块",
   "trash.kind.helm_chart": "Helm chart",
+  "trash.kind.homebrew_bottle": "Homebrew bottle",
   "trash.kind.ivy_artifact": "Ivy 制品",
   "trash.kind.maven_artifact": "Maven 制品",
   "trash.kind.npm_version": "npm 版本",

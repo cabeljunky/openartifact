@@ -297,6 +297,7 @@
   "trash.kind.gitlfs_object": "Git-LFS-Objekt",
   "trash.kind.go_module": "Go-Modul",
   "trash.kind.helm_chart": "Helm-Chart",
+  "trash.kind.homebrew_bottle": "Homebrew-Bottle",
   "trash.kind.ivy_artifact": "Ivy-Artefakt",
   "trash.kind.maven_artifact": "Maven-Artefakt",
   "trash.kind.npm_version": "npm-Version",

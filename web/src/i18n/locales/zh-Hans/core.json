@@ -148,6 +148,7 @@
   "upload.maven.version": "版本",
   "upload.maven.versionHint": "正式版本，或 -SNAPSHOT 版本。",
   "upload.hint.helm": "上传由 `helm package` 生成的 chart 包 (.tgz)。",
+  "upload.hint.homebrew": "由 brew bottle 生成的 bottle(.bottle.tar.gz)。请保留文件名。",
   "upload.hint.rubygems": "上传由 `gem build` 生成的 .gem 文件。",
   "upload.hint.nuget": "上传 .nupkg 包。",
   "upload.hint.ansible": "上传由 `ansible-galaxy collection build` 生成的集合压缩包。命名空间、名称和版本从归档中读取。",

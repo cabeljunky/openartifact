@@ -30,7 +30,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## 类型与格式支持
 
-除 gitlfs 外,每种格式都能做代理;除 cocoapods、gitlfs、homebrew 和 p2 外,每种格式都能做组合;除 cocoapods、homebrew、huggingface 和 p2 外,每种格式都能做托管(托管的 cocoapods、homebrew、huggingface 或 p2 仓库,组合的 cocoapods、homebrew 或 p2 仓库,以及代理或组合的 gitlfs 仓库,都以 `400 validation_failed` 拒绝)。代理仓库是只读的:上传和删除返回 `405`。组合仓库同样如此,除非设置了[部署目标](#通过组合仓库发布部署目标):此时发往组合仓库的发布会存进那个托管成员(删除仍返回 `405`)。
+除 gitlfs 外,每种格式都能做代理;除 cocoapods、gitlfs、homebrew 和 p2 外,每种格式都能做组合;除 cocoapods、huggingface 和 p2 外,每种格式都能做托管(托管的 cocoapods、huggingface 或 p2 仓库,组合的 cocoapods、homebrew 或 p2 仓库,以及代理或组合的 gitlfs 仓库,都以 `400 validation_failed` 拒绝)。代理仓库是只读的:上传和删除返回 `405`。组合仓库同样如此,除非设置了[部署目标](#通过组合仓库发布部署目标):此时发往组合仓库的发布会存进那个托管成员(删除仍返回 `405`)。
 
 代理需要一个 `upstream_url`;raw 代理也可以改为使用[多个上游](#一个-raw-代理中的多个上游)。下列格式有默认值,可以省略:
 

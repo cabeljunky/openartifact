@@ -8835,6 +8835,7 @@
               "deb_package",
               "gitlfs_object",
               "cran_package",
+              "homebrew_bottle",
               "swift_release",
               "xbps_package"
             ]
@@ -11513,7 +11514,7 @@
                   },
                   "repo_type": {
                     "type": "string",
-                    "description": "hosted (default), proxy or group. Every format except gitlfs can be a proxy and every format except cocoapods, gitlfs, homebrew and p2 a group repository (a proxy or group gitlfs repository is rejected with 400); huggingface only exists as proxy or group (a hosted huggingface repository is rejected with 400); cocoapods, homebrew and p2 only exist as proxy (a hosted or group repository of these formats is rejected with 400). apk, deb, rpm and pacman groups serve generated Release/Packages, repodata, APKINDEX or database files merged across their members. Docker proxies and groups are served under /v2/ only. Proxy and group repositories are read-only.",
+                    "description": "hosted (default), proxy or group. Every format except gitlfs can be a proxy and every format except cocoapods, gitlfs, homebrew and p2 a group repository (a proxy or group gitlfs repository is rejected with 400); huggingface only exists as proxy or group (a hosted huggingface repository is rejected with 400); cocoapods and p2 only exist as proxy (a hosted or group repository of these formats is rejected with 400); homebrew has no group. apk, deb, rpm and pacman groups serve generated Release/Packages, repodata, APKINDEX or database files merged across their members. Docker proxies and groups are served under /v2/ only. Proxy and group repositories are read-only.",
                     "enum": [
                       "hosted",
                       "proxy",
@@ -30734,7 +30735,8 @@
                 "rpm_package",
                 "deb_package",
                 "gitlfs_object",
-                "cran_package"
+                "cran_package",
+                "homebrew_bottle"
               ]
             }
           },
@@ -30856,7 +30858,8 @@
                 "rpm_package",
                 "deb_package",
                 "gitlfs_object",
-                "cran_package"
+                "cran_package",
+                "homebrew_bottle"
               ]
             },
             "description": "One of the TrashItem kind values."
@@ -30960,7 +30963,8 @@
                 "rpm_package",
                 "deb_package",
                 "gitlfs_object",
-                "cran_package"
+                "cran_package",
+                "homebrew_bottle"
               ]
             },
             "description": "One of the TrashItem kind values."
@@ -31065,7 +31069,8 @@
                 "rpm_package",
                 "deb_package",
                 "gitlfs_object",
-                "cran_package"
+                "cran_package",
+                "homebrew_bottle"
               ]
             }
           },
@@ -31213,7 +31218,8 @@
                 "rpm_package",
                 "deb_package",
                 "gitlfs_object",
-                "cran_package"
+                "cran_package",
+                "homebrew_bottle"
               ]
             },
             "description": "One of the TrashItem kind values."

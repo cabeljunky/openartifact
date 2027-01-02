@@ -148,6 +148,7 @@
   "upload.maven.version": "Wersja",
   "upload.maven.versionHint": "Wersja wydania lub wersja -SNAPSHOT.",
   "upload.hint.helm": "Prześlij pakiet wykresu (.tgz) utworzony przez `helm package`.",
+  "upload.hint.homebrew": "Pliki bottle utworzone przez brew bottle (.bottle.tar.gz). Zachowaj nazwę pliku.",
   "upload.hint.rubygems": "Prześlij plik .gem zbudowany przez `gem build`.",
   "upload.hint.nuget": "Prześlij pakiety .nupkg.",
   "upload.hint.ansible": "Prześlij archiwum kolekcji utworzone przez `ansible-galaxy collection build`. Jej przestrzeń nazw, nazwa i wersja są odczytywane z archiwum.",

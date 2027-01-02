@@ -87,7 +87,7 @@ func TestRegistryShape(t *testing.T) {
 func TestPolicy(t *testing.T) {
 	t.Parallel()
 
-	// gitlfs is hosted only. cocoapods, homebrew and p2 are proxy only: CDN shards
+	// gitlfs is hosted only. cocoapods and p2 are proxy only and homebrew has no group: CDN shards
 	// cannot be merged by a group, nor can the index Homebrew signs, and update sites are merged by a composite repository.
 	proxies := "ansible, apk, cargo, cocoapods, composer, conan, conda, cran, deb, docker, go, helm, homebrew, huggingface, ivy, maven, nix, npm, " +
 		"nuget, p2, pacman, pub, pypi, raw, rpm, rubygems, sbt, swift, terraform, xbps"
