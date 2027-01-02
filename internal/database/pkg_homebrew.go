@@ -70,7 +70,7 @@ func homebrewBottleFromRow(row dbsqlc.GetHomebrewBottleRow) *models.HomebrewBott
 
 	_ = json.Unmarshal(row.Metadata, &meta)
 
-	return &models.HomebrewBottle{
+	bottle := &models.HomebrewBottle{
 		ID:           row.ID,
 		RepositoryID: row.RepositoryID,
 		Formula:      row.Name,
@@ -78,15 +78,15 @@ func homebrewBottleFromRow(row dbsqlc.GetHomebrewBottleRow) *models.HomebrewBott
 		Path:         row.Path,
 		Filename:     row.Filename,
 		Tag:          row.Arch,
-		Description:  meta.Description,
-		Homepage:     meta.Homepage,
-		License:      meta.License,
 		BlobKey:      row.BlobKey,
 		Digest:       row.Digest,
 		SizeBytes:    row.SizeBytes,
 		CreatedAt:    row.CreatedAt,
 		UpdatedAt:    row.UpdatedAt,
 	}
+	bottle.Description, bottle.Homepage, bottle.License = meta.Description, meta.Homepage, meta.License
+
+	return bottle
 }
 
 // GetHomebrewBottle returns the live bottle at a repository path, nil when there
