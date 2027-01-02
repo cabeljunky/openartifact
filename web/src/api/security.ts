@@ -143,6 +143,7 @@ export function vulnFindings(scan: VulnScan): VulnFinding[] {
     return {
       id: String(v.id ?? ''),
       summary: String(v.summary ?? ''),
+      references: Array.isArray(v.references) ? v.references.filter((r): r is string => typeof r === 'string') : [],
       severity,
       cvss: Number(v.cvss ?? 0),
       fixed_in: String(v.fixed_in ?? ''),
@@ -158,7 +159,6 @@ export function vulnFindings(scan: VulnScan): VulnFinding[] {
       priority: v.priority ?? severityPriority(severity),
       aliases: v.aliases ?? [],
       cwes: v.cwes ?? [],
-      references: v.references ?? [],
       published_at: String(v.published_at ?? ''),
     }
   })

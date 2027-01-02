@@ -883,20 +883,22 @@ type OsvAffected struct {
 }
 
 type OsvMirrorState struct {
-	Ecosystem          string     `db:"ecosystem" json:"ecosystem"`
-	HighWater          *time.Time `db:"high_water" json:"high_water"`
-	Etag               string     `db:"etag" json:"etag"`
-	ArchiveModified    string     `db:"archive_modified" json:"archive_modified"`
-	SourceUrl          string     `db:"source_url" json:"source_url"`
-	Advisories         int32      `db:"advisories" json:"advisories"`
-	LastCheckedAt      *time.Time `db:"last_checked_at" json:"last_checked_at"`
-	LastImportedAt     *time.Time `db:"last_imported_at" json:"last_imported_at"`
-	LastImportSeconds  float64    `db:"last_import_seconds" json:"last_import_seconds"`
-	LastRematchSeconds float64    `db:"last_rematch_seconds" json:"last_rematch_seconds"`
-	LastError          string     `db:"last_error" json:"last_error"`
-	RematchPending     bool       `db:"rematch_pending" json:"rematch_pending"`
-	RematchedAt        *time.Time `db:"rematched_at" json:"rematched_at"`
-	RatedRematchAt     *time.Time `db:"rated_rematch_at" json:"rated_rematch_at"`
+	Ecosystem             string     `db:"ecosystem" json:"ecosystem"`
+	HighWater             *time.Time `db:"high_water" json:"high_water"`
+	Etag                  string     `db:"etag" json:"etag"`
+	ArchiveModified       string     `db:"archive_modified" json:"archive_modified"`
+	SourceUrl             string     `db:"source_url" json:"source_url"`
+	Advisories            int32      `db:"advisories" json:"advisories"`
+	LastCheckedAt         *time.Time `db:"last_checked_at" json:"last_checked_at"`
+	LastImportedAt        *time.Time `db:"last_imported_at" json:"last_imported_at"`
+	LastImportSeconds     float64    `db:"last_import_seconds" json:"last_import_seconds"`
+	LastRematchSeconds    float64    `db:"last_rematch_seconds" json:"last_rematch_seconds"`
+	LastError             string     `db:"last_error" json:"last_error"`
+	RematchPending        bool       `db:"rematch_pending" json:"rematch_pending"`
+	RematchedAt           *time.Time `db:"rematched_at" json:"rematched_at"`
+	RatedRematchAt        *time.Time `db:"rated_rematch_at" json:"rated_rematch_at"`
+	FullRematchGeneration int64      `db:"full_rematch_generation" json:"full_rematch_generation"`
+	FullRematchCompleted  int64      `db:"full_rematch_completed" json:"full_rematch_completed"`
 }
 
 // One logical package of a repository; identity is (repository_id, name_key)
@@ -1539,7 +1541,7 @@ type ScanJob struct {
 	CompletedAt  *time.Time `db:"completed_at" json:"completed_at"`
 	CreatedAt    time.Time  `db:"created_at" json:"created_at"`
 	UpdatedAt    time.Time  `db:"updated_at" json:"updated_at"`
-	// True for the newest job (created_at DESC, id) of its (artifact_ref_id, scan_type); kept by the scan_jobs_latest trigger.
+	// True for the job of its (artifact_ref_id, scan_type) that finished last (failed last, then completed_at DESC NULLS LAST, created_at DESC, id); kept by the scan_jobs_latest triggers.
 	IsLatest         bool       `db:"is_latest" json:"is_latest"`
 	ScanAttemptID    *string    `db:"scan_attempt_id" json:"scan_attempt_id"`
 	RescanRequested  bool       `db:"rescan_requested" json:"rescan_requested"`
