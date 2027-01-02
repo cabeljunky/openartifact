@@ -86,14 +86,27 @@ WITH q_candidates AS MATERIALIZED (
         ORDER BY m.updated_at DESC, m.image, m.id
         LIMIT 1
     ) manifest ON true
-    -- NULL, so no match, when neither a tag nor a manifest has the digest.
-    WHERE (CASE WHEN COALESCE(tag.image, manifest.image) = '' THEN i.repository_name
+    LEFT JOIN LATERAL (
+        SELECT c.cache_key
+        FROM proxy_cache_entries c
+        WHERE tag.name IS NULL
+          AND manifest.image IS NULL
+          AND c.repository_id = i.repository_id
+          AND c.blob_key = substr(i.artifact_id, 8)
+          AND c.cache_key LIKE '%/manifests/%'
+        ORDER BY c.cache_key LIKE '%/manifests/sha256:%', c.updated_at DESC, c.cache_key
+        LIMIT 1
+    ) cached ON true
+    -- NULL, so no match, when no tag, manifest or cached manifest has the digest.
+    WHERE cached.cache_key || '@' ILIKE $20::text
+       OR (CASE WHEN COALESCE(tag.image, manifest.image) = '' THEN i.repository_name
                 ELSE i.repository_name || '/' || COALESCE(tag.image, manifest.image) END
            || '@' || COALESCE(tag.name, i.artifact_id)) ILIKE $20::text
 )
 SELECT p.kind, p.id, p.repository_id, p.repository_name, p.repository_format, p.artifact_id,
        CASE WHEN docker_tag.package_name IS NOT NULL THEN docker_tag.package_name
             WHEN docker_manifest.package_name IS NOT NULL THEN docker_manifest.package_name
+            WHEN docker_cached.package_name IS NOT NULL THEN docker_cached.package_name
             WHEN p.repository_format = 'docker' AND p.package_name = p.artifact_id
                  AND p.artifact_id ~ '^sha256:[0-9a-f]{64}$' THEN ''
             ELSE p.package_name END::text AS package_name,
@@ -202,6 +215,19 @@ LEFT JOIN LATERAL (
     ORDER BY m.updated_at DESC, m.image, m.id
     LIMIT 1
 ) docker_manifest ON true
+LEFT JOIN LATERAL (
+    SELECT c.cache_key AS package_name
+    FROM proxy_cache_entries c
+    WHERE docker_tag.package_name IS NULL
+      AND docker_manifest.package_name IS NULL
+      AND p.repository_format = 'docker'
+      AND p.package_name = p.artifact_id
+      AND c.repository_id = p.repository_id
+      AND c.blob_key = substr(p.artifact_id, 8)
+      AND c.cache_key LIKE '%/manifests/%'
+    ORDER BY c.cache_key LIKE '%/manifests/sha256:%', c.updated_at DESC, c.cache_key
+    LIMIT 1
+) docker_cached ON true
 ORDER BY p.sort_rank DESC, p.scanned_at DESC, p.id
 `
 
@@ -276,6 +302,8 @@ type ListSecurityFindingsRow struct {
 // displayed package name and version after paging: from a live tag, else (the
 // tag moved or was removed) the image of a live manifest with that digest, with
 // the digest as version. Manifests are read only when no live tag has the digest.
+// An image of a docker proxy has neither: it is named by the path the package
+// list shows for the cached manifest, without a version (a tag's path first).
 //
 // A result of a scan started from a package page is
 // recorded against the package row id, so the view's package_name is that id.
