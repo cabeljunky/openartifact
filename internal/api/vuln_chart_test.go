@@ -123,3 +123,22 @@ func TestVulnScan_Chart(t *testing.T) {
 		})
 	}
 }
+
+// A request for a cached chart may leave out its name too. The chart is the one
+// the proxy recorded for the file, also when the file name says something else.
+func TestVulnScan_CachedChartWithoutAName(t *testing.T) {
+	db := chartScanDB{newScanPolicyDB()}
+	h := newScanPolicyVulnHandler(t, db.scanPolicyDB, nil)
+	h.db = db
+
+	asked, err := h.scanPackage(t.Context(), &models.Repository{ID: testRepoID, Format: "helm", RepoType: "proxy"},
+		collidingID, vuln.Package{Ecosystem: "helm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := h.withChart(t.Context(), testRepoID, collidingID, asked)
+	if err != nil || got.Name != "app" || got.Version != "1.0.0" || got.File != "colliding" {
+		t.Errorf("chart = %+v, %v; want app 1.0.0 of the cached file", got, err)
+	}
+}
