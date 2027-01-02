@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: f5a1df6f3998cc839314a61601439f280a882edaf9781063529142ba641efcca -->
+<!-- English source sha256: 05e330bd6e3f1bb6c98e813c18de860047609d2948ba4919dc51534e9a07fa9d -->
 
 # Kairos
 
@@ -34,7 +34,7 @@ Kairos 不需要自己的软件包格式。它的软件包用 [luet](https://lue
 | 系统扩展(`.sysext.raw`) | 你的构建 | `raw` 托管 |
 | 基础发行版的软件包 | 发行版的镜像站 | `deb`、`rpm` 或 `apk` 代理 |
 
-`kairos-init` 运行时会安装基础发行版的软件包。没有互联网访问的构建也需要这些仓库,并要在基础镜像里配置好。
+`kairos-init` 运行时会安装基础发行版的软件包。没有互联网访问的构建需要把它们放在托管仓库里,见[在隔离侧构建](#在隔离侧构建)。
 
 通过 HTTPS 提供 OpenArtifact,并使用构建主机和节点都信任的证书。
 
@@ -117,26 +117,28 @@ kairos/packages:repository.yaml
 
 ### 2. 在联网侧保存镜像
 
-这里使用 [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane)。如果仓库是私有的,先用 `crane auth login HOST -u NAME --password-stdin` 登录,并向它提供可读取的访问令牌。
+这里使用 [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane)。请直接从 `quay.io` 拉取:代理会在一段时间内从缓存提供标签,luet 索引的各部分可能来自不同的日期。
 
 ```sh
 rm -rf bundle
 while read -r image; do
-  crane pull --format=oci "HOST/quay/$image" "bundle/$image"
+  crane pull --format=oci "quay.io/$image" "bundle/$image"
 done < images.txt
 ```
 
-Kairos 几乎每天发布新的 luet 索引。请在同一次运行里保存索引和软件包,让它们相互匹配。每次都从空的 `bundle` 目录开始:`crane pull` 会追加到已有的镜像里,随后 `crane push` 会拒绝它。
+Kairos 几乎每天发布新的 luet 索引。请在同一次运行里保存索引和软件包,让它们相互匹配。如果 Kairos 在运行期间发布了新版本,请重新运行:在循环前后比较 `crane digest quay.io/kairos/packages:repository.yaml`。
+
+每次都从空的 `bundle` 目录开始:`crane pull` 会追加到已有的镜像里,随后 `crane push` 会拒绝它。
 
 节点还需要你自己的系统镜像。选择一种方式,并在循环之后加上对应的命令:
 
-- **复制你构建好的镜像。**对节点要安装或升级到的每个版本重复执行:
+- **复制你构建好的镜像。**这是更简单的方式。对节点要安装或升级到的每个版本重复执行。如果仓库是私有的,先用 `crane auth login HOST -u NAME --password-stdin` 登录,并向它提供可读取的访问令牌。
 
   ```sh
   crane pull --format=oci HOST/os/kairos:1.0.0 bundle/os/kairos:1.0.0
   ```
 
-- **在隔离侧构建。**保存 Dockerfile 的基础镜像:
+- **在隔离侧构建。**这还需要[基础发行版的软件包](#在隔离侧构建)。保存 Dockerfile 的基础镜像:
 
   ```sh
   crane pull --format=oci ubuntu:24.04 bundle/ubuntu:24.04
@@ -164,11 +166,19 @@ done < images.txt
 
 在 Dockerfile 和 `luet.yaml` 里把 `HOST/quay` 换成 `AIRGAP_HOST/mirror`。luet 会列出索引里的每个软件包,但只能安装你复制过的那些。
 
-如果在隔离侧构建,还要把 `FROM ubuntu:24.04` 改成 `FROM AIRGAP_HOST/mirror/ubuntu:24.04`。构建仍然需要[基础发行版的软件包](#选择仓库)。
-
 在 cloud-config 里,让 `install.source` 和 `upgrade.system.source` 指向隔离站点的服务端,例如 `oci:AIRGAP_HOST/os/kairos:1.0.0`,并使用该服务端的只读令牌。
 
 不要为这个仓库开启[不可变发布](../operations/trash.md#不可变发布)。下一次复制必须移动索引标签。
+
+### 在隔离侧构建
+
+如果你复制的是构建好的系统镜像,可跳过本节。`kairos-init` 会安装基础发行版的软件包,而隔离站点服务端上的代理无法获取它们,因为它访问不到上游。请改为把它们放进托管仓库。
+
+1. 先在联网侧用同一个 Dockerfile 构建一次,查看它安装了哪些软件包。按节点的架构下载这些软件包及其全部依赖。
+2. 在隔离站点的服务端创建托管仓库并上传软件包:[`deb`](../formats/debian.md#发布)、[`rpm`](../formats/rpm.md#发布)或 [`apk`](../formats/apk.md#发布)。索引由服务端生成。
+3. 在 Dockerfile 里把 `FROM ubuntu:24.04` 改成 `FROM AIRGAP_HOST/mirror/ubuntu:24.04`。在 `kairos-init` 步骤之前,把基础镜像的软件源换成该托管仓库,并添加它的签名密钥。
+
+如果构建报告缺少软件包,上传后重新构建。更换 `kairos-init` 或基础镜像的版本时,请重复这些步骤。
 
 ## 提供 ISO 和扩展
 

@@ -30,7 +30,7 @@ Kairos needs no package format of its own. Its packages are built with [luet](ht
 | System extensions (`.sysext.raw`) | your builds | `raw` hosted |
 | Packages of the base distribution | the distribution's mirror | `deb`, `rpm` or `apk` proxy |
 
-`kairos-init` installs packages of the base distribution while it runs. A build without Internet access needs those repositories too, configured in the base image.
+`kairos-init` installs packages of the base distribution while it runs. A build without Internet access needs them in a hosted repository, see [build on the air-gapped side](#build-on-the-air-gapped-side).
 
 Serve OpenArtifact over HTTPS with a certificate that the build hosts and nodes trust.
 
@@ -113,26 +113,28 @@ The last three tags are the luet index. Keep them together and keep `repository.
 
 ### 2. Save the images on the connected side
 
-This uses [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane). If a repository is private, log in first with `crane auth login HOST -u NAME --password-stdin` and give it an access token that can read.
+This uses [crane](https://github.com/google/go-containerregistry/tree/main/cmd/crane). Pull straight from `quay.io`: the proxy serves a tag from its cache for a while, so the parts of the luet index could be of different days.
 
 ```sh
 rm -rf bundle
 while read -r image; do
-  crane pull --format=oci "HOST/quay/$image" "bundle/$image"
+  crane pull --format=oci "quay.io/$image" "bundle/$image"
 done < images.txt
 ```
 
-Kairos publishes a new luet index most days. Save the index and the packages in one run, so that they match. Start with an empty `bundle` directory each time: `crane pull` adds to an image that is already there, and `crane push` then refuses it.
+Kairos publishes a new luet index most days. Save the index and the packages in one run, so that they match. If Kairos publishes during the run, repeat it: compare `crane digest quay.io/kairos/packages:repository.yaml` before and after the loop.
+
+Start with an empty `bundle` directory each time: `crane pull` adds to an image that is already there, and `crane push` then refuses it.
 
 The nodes need your own OS images too. Choose one way, and add its command after the loop:
 
-- **Copy the images you built.** Repeat this for every version the nodes install or upgrade to:
+- **Copy the images you built.** This is the simpler way. Repeat it for every version the nodes install or upgrade to. If the repository is private, log in first with `crane auth login HOST -u NAME --password-stdin` and give it an access token that can read.
 
   ```sh
   crane pull --format=oci HOST/os/kairos:1.0.0 bundle/os/kairos:1.0.0
   ```
 
-- **Build on the air-gapped side.** Save the base image of your Dockerfile:
+- **Build on the air-gapped side.** This also needs the [packages of the base distribution](#build-on-the-air-gapped-side). Save the base image of your Dockerfile:
 
   ```sh
   crane pull --format=oci ubuntu:24.04 bundle/ubuntu:24.04
@@ -160,11 +162,19 @@ Then push what you saved for the OS images:
 
 Replace `HOST/quay` with `AIRGAP_HOST/mirror` in the Dockerfile and in `luet.yaml`. luet lists every package of the index, but installs only the ones you copied.
 
-If you build on the air-gapped side, also change `FROM ubuntu:24.04` to `FROM AIRGAP_HOST/mirror/ubuntu:24.04`. The build still needs the [packages of the base distribution](#choose-the-repositories).
-
 In the cloud-config, point `install.source` and `upgrade.system.source` at the air-gapped server, for example `oci:AIRGAP_HOST/os/kairos:1.0.0`, with a read token of that server.
 
 Do not turn on [immutable releases](../operations/trash.md#immutable-releases) for the mirror. The next copy has to move the index tags.
+
+### Build on the air-gapped side
+
+Skip this if you copied finished OS images. `kairos-init` installs packages of the base distribution, and a proxy on the air-gapped server cannot fetch them: it has no upstream to ask. Put them in a hosted repository instead.
+
+1. Build the same Dockerfile on the connected side once, to see which packages it installs. Download those packages and everything they depend on, for the architecture of the nodes.
+2. Create a hosted repository on the air-gapped server and upload the packages: [`deb`](../formats/debian.md#publish), [`rpm`](../formats/rpm.md#publish) or [`apk`](../formats/apk.md#publish). The server generates the index.
+3. In the Dockerfile, change `FROM ubuntu:24.04` to `FROM AIRGAP_HOST/mirror/ubuntu:24.04`. Before the `kairos-init` step, replace the package sources of the base image with the hosted repository and add its signing key.
+
+If the build reports a missing package, upload it and build again. Repeat these steps when you change the version of `kairos-init` or of the base image.
 
 ## Serve ISOs and extensions
 
