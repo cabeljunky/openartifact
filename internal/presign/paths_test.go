@@ -94,8 +94,10 @@ func TestIsProxyBlobPath(t *testing.T) {
 	}
 
 	for _, tt := range tests {
-		if got := IsProxyBlobPath(tt.format, tt.path); got != tt.want {
-			t.Errorf("IsProxyBlobPath(%q, %q) = %v, want %v", tt.format, tt.path, got, tt.want)
-		}
+		t.Run(tt.format+" "+tt.path, func(t *testing.T) {
+			if got := IsProxyBlobPath(tt.format, tt.path); got != tt.want {
+				t.Errorf("IsProxyBlobPath(%q, %q) = %v, want %v", tt.format, tt.path, got, tt.want)
+			}
+		})
 	}
 }
