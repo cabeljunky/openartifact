@@ -53,33 +53,24 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <template v-else>
       <p class="mb-3 max-w-2xl text-sm text-muted" data-testid="contents-scope">{{ t('artifact.contents.scope') }}</p>
       <p v-for="note in notes" :key="note" role="status" class="mb-3 text-sm text-warning">{{ note }}</p>
-      <ListTable
-        :columns="FINDING_COLUMNS"
-        :rows="pageOf(shownFindings)"
-        row-key="key"
-        :caption="t('artifact.layers.vulnerabilities')"
+      <FindingsTable
+        v-model:page="page"
+        :rows="shownFindings"
+        :where="{ label: t('artifact.contents.inside') }"
+        :limit="LIMIT"
         :loading="scansLoading"
         :error="scansError"
-        :total="shownFindings.length"
-        :page="page"
-        :limit="LIMIT"
         :filtered="filtered && findings.length > 0"
         :empty-title="t(finished.length ? 'artifact.layers.noVulnerabilities' : 'artifact.contents.notScanned')"
-        @update:page="page = $event"
+        :unnamed="itself"
         @clear="clear"
         @retry="load"
       >
-        <template #cell-id="{ row }"><span class="font-mono text-xs" :title="row.summary">{{ row.id }}</span></template>
-        <template #cell-severity="{ row }">
-          <span class="inline-flex items-center gap-2"><SeverityBadge :severity="severityOf(row.severity)" /><span v-if="row.cvss > 0" class="font-mono text-xs text-muted">{{ row.cvss }}</span></span>
-        </template>
-        <template #cell-package="{ row }"><span class="block truncate font-mono text-xs" :title="row.package || itself">{{ row.package || itself }}</span></template>
-        <template #cell-fixed_in="{ row }"><span class="break-all font-mono text-xs">{{ row.fixed_in || '–' }}</span></template>
-        <template #cell-inside="{ row }">
+        <template #where="{ row }">
           <button v-if="row.paths.length" type="button" class="text-sm text-primary hover:underline" :aria-label="tp('artifact.contents.filesOf', { name: row.package })" @click="showFiles(row)">{{ t('artifact.contents.showFiles') }}</button>
           <span v-else class="text-muted">–</span>
         </template>
-      </ListTable>
+      </FindingsTable>
     </template>
     <p v-if="!admin" class="mt-4 text-sm text-muted" data-testid="contents-restricted">{{ t('artifact.contents.restricted') }}</p>
   </section>
@@ -87,13 +78,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import FindingsTable from './FindingsTable.vue'
 import FilterBar from '../ui/FilterBar.vue'
 import ListTable, { type ListColumn } from '../ui/ListTable.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
-import SeverityBadge, { type Severity } from '../ui/SeverityBadge.vue'
 import { useArtifactContext } from '../../composables/useArtifact'
 import { usePackageContents } from '../../composables/usePackageContents'
-import { severityPriority } from '../../lib/exploitPriority'
 import { isInside, type PackageFinding } from '../../lib/packageContents'
 import { formatBytes } from '../../lib/quota'
 import { t, tp } from '../../i18n'
@@ -103,13 +93,6 @@ const LIMIT = 25
 const FILE_COLUMNS: ListColumn[] = [
   { key: 'path', label: t('artifact.contents.path'), grow: true },
   { key: 'size', label: t('artifact.files.column.size'), align: 'end' },
-]
-const FINDING_COLUMNS: ListColumn[] = [
-  { key: 'id', label: t('security.vuln.finding.id') },
-  { key: 'severity', label: t('security.vuln.finding.severity') },
-  { key: 'package', label: t('artifact.layers.column.package'), grow: true },
-  { key: 'fixed_in', label: t('security.vuln.finding.fixedIn'), dropOrder: 1 },
-  { key: 'inside', label: t('artifact.contents.inside') },
 ]
 
 const ctx = useArtifactContext()
@@ -169,11 +152,6 @@ const views = computed(() => [
 const searchLabel = computed(() => t(view.value === 'files' ? 'artifact.contents.path' : 'artifact.layers.searchVulnerabilities'))
 
 const pageOf = <T,>(rows: T[]): T[] => rows.slice((page.value - 1) * LIMIT, page.value * LIMIT)
-
-function severityOf(raw: string): Severity {
-  const s = severityPriority(raw)
-  return s === 'kev' || s === 'epss' ? 'none' : s
-}
 
 function clear(): void {
   search.value = ''

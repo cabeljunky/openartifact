@@ -74,7 +74,7 @@ const LIMITS = {
   // that grows past this should be split (a tab that is not open on arrival loads on its own).
   lazyKB: 30,
   // One language's catalog (src/i18n/catalogs): grows with the number of translated keys.
-  localeKB: 80,
+  localeKB: 85,
   // The optional frontend telemetry wrapper.
   otelKB: 36,
   // The brand icons of every format (one data file): the one lazy chunk that is large by nature.

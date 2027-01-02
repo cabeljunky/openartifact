@@ -18,31 +18,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
     <template v-if="view === 'vulnerabilities'">
       <p v-for="note in notes" :key="note" role="status" class="mb-3 text-sm text-warning">{{ note }}</p>
-      <ListTable
-        :columns="FINDING_COLUMNS"
-        :rows="pageOf(shownFindings)"
-        row-key="key"
-        :caption="t('artifact.layers.vulnerabilities')"
+      <FindingsTable
+        v-model:page="page"
+        :rows="shownFindings"
+        :where="layerColumn"
+        :limit="LIMIT"
         :loading="loading"
         :error="error"
-        :total="shownFindings.length"
-        :page="page"
-        :limit="LIMIT"
         :filtered="filtered && findings.length > 0"
         :empty-title="scanned ? t('artifact.layers.noVulnerabilities') : t('artifact.layers.notScanned')"
         :empty-hint="scanned || !pushable ? undefined : t(sbom ? 'artifact.layers.notScannedHint' : 'artifact.layers.noSbomHint')"
-        @update:page="page = $event"
         @clear="clear"
         @retry="emit('retry')"
       >
-        <template #cell-id="{ row }"><span class="font-mono text-xs" :title="row.summary">{{ row.id }}</span></template>
-        <template #cell-severity="{ row }">
-          <span class="inline-flex items-center gap-2"><SeverityBadge :severity="severityOf(row.severity)" /><span v-if="row.cvss > 0" class="font-mono text-xs text-muted">{{ formatNumber(row.cvss) }}</span></span>
-        </template>
-        <template #cell-package="{ row }"><span class="block truncate font-mono text-xs" :title="row.package">{{ row.package || '–' }}</span></template>
-        <template #cell-fixed_in="{ row }"><span class="break-all font-mono text-xs">{{ row.fixed_in || '–' }}</span></template>
-        <template #cell-layer="{ row }"><span class="font-mono text-xs tabular-nums">{{ numbers.get(row.layer) ?? '–' }}</span></template>
-      </ListTable>
+        <template #where="{ row }"><span class="font-mono text-xs tabular-nums">{{ numbers.get(row.layer) ?? '–' }}</span></template>
+      </FindingsTable>
     </template>
 
     <ListTable
@@ -73,15 +63,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import FindingsTable from './FindingsTable.vue'
 import FilterBar from '../ui/FilterBar.vue'
 import ListTable, { type ListColumn } from '../ui/ListTable.vue'
 import SegmentedControl from '../ui/SegmentedControl.vue'
-import SeverityBadge, { type Severity } from '../ui/SeverityBadge.vue'
 import type { ImagePackage } from '../../api/images'
 import type { VulnScan } from '../../api/security'
-import { severityPriority } from '../../lib/exploitPriority'
 import type { ImageFinding } from '../../lib/imageLayers'
-import { formatNumber } from '../../lib/intl'
 import { t, tp } from '../../i18n'
 
 const LIMIT = 10
@@ -105,13 +93,6 @@ const props = defineProps<{
 const emit = defineEmits<{ 'clear-layer': []; retry: [] }>()
 
 const layerColumn: ListColumn = { key: 'layer', label: t('artifact.layers.column.layer'), align: 'end' }
-const FINDING_COLUMNS: ListColumn[] = [
-  { key: 'id', label: t('security.vuln.finding.id') },
-  { key: 'severity', label: t('security.vuln.finding.severity') },
-  { key: 'package', label: t('artifact.layers.column.package'), grow: true },
-  { key: 'fixed_in', label: t('security.vuln.finding.fixedIn'), dropOrder: 1 },
-  layerColumn,
-]
 const PACKAGE_COLUMNS: ListColumn[] = [
   { key: 'name', label: t('artifact.layers.column.package'), grow: true },
   { key: 'version', label: t('artifact.version') },
@@ -148,11 +129,6 @@ function pageOf<T>(rows: T[]): T[] {
   return rows.slice((page.value - 1) * LIMIT, page.value * LIMIT)
 }
 const packageKey = (p: ImagePackage): string => `${p.purl} ${p.name}@${p.version}`
-
-function severityOf(raw: string): Severity {
-  const s = severityPriority(raw)
-  return s === 'kev' || s === 'epss' ? 'none' : s
-}
 
 function clear(): void {
   search.value = ''

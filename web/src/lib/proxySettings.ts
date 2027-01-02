@@ -114,10 +114,8 @@ function secondsError(raw: string, field: 'cacheTtl' | 'negativeCacheTtl' | 'max
   return ''
 }
 
-/** Why the upstream URL is unacceptable ('' when it is fine). The server also refuses private and metadata hosts. */
-export function upstreamUrlError(raw: string): string {
-  const s = raw.trim()
-  if (s === '') return t('repoDetail.proxy.error.urlRequired')
+/** The http(s) URL of a field, or why it is not one. */
+function parseHttpUrl(s: string): URL | string {
   let u: URL
   try {
     u = new URL(s)
@@ -125,6 +123,15 @@ export function upstreamUrlError(raw: string): string {
     return t('repoDetail.proxy.error.urlInvalid')
   }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return t('repoDetail.proxy.error.urlScheme')
+  return u
+}
+
+/** Why the upstream URL is unacceptable ('' when it is fine). The server also refuses private and metadata hosts. */
+export function upstreamUrlError(raw: string): string {
+  const s = raw.trim()
+  if (s === '') return t('repoDetail.proxy.error.urlRequired')
+  const u = parseHttpUrl(s)
+  if (typeof u === 'string') return u
   if (u.username !== '' || u.password !== '' || u.search !== '' || u.hash !== '' || /[?#]/.test(s)) return t('repoDetail.proxy.error.urlShape')
   return ''
 }
@@ -136,13 +143,8 @@ export function urlLines(raw: string): string[] {
 
 /** Why a signing key URL is unacceptable ('' when it is fine). Unlike the upstream URL it may carry a query (a keyserver lookup). */
 function upstreamKeyUrlError(s: string): string {
-  let u: URL
-  try {
-    u = new URL(s)
-  } catch {
-    return t('repoDetail.proxy.error.urlInvalid')
-  }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return t('repoDetail.proxy.error.urlScheme')
+  const u = parseHttpUrl(s)
+  if (typeof u === 'string') return u
   if (u.username !== '' || u.password !== '' || u.hash !== '') return t('repoDetail.proxy.error.keyUrlShape')
   return ''
 }
