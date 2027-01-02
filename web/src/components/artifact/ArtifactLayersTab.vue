@@ -68,6 +68,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import AppButton from '../AppButton.vue'
 import CopyButton from '../ui/CopyButton.vue'
 import RelativeTime from '../ui/RelativeTime.vue'
@@ -80,6 +81,7 @@ import { useImageLayers } from '../../composables/useImageLayers'
 import { formatBytes } from '../../lib/quota'
 import { t } from '../../i18n'
 
+const route = useRoute()
 const ctx = useArtifactContext()
 const admin = computed(() => ctx.caps.value.admin)
 
@@ -88,6 +90,7 @@ const { image, platforms, platform, loading, error, packages, scans, findings, c
   // The image a moved tag points to now is not the one the page was opened for: nothing of it is loaded.
   digest: () => (ctx.movedFrom.value ? null : (ctx.imageDigests.value[0] ?? null)),
   contents: () => admin.value,
+  platform: () => route.query.platform,
 })
 
 // A platform that failed is asked for again, not the first one; without platforms the image itself failed.
