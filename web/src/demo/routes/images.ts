@@ -50,6 +50,7 @@ function getImage(req: DemoRequest, repo: DemoRepository): Ok<GetApiV1Repositori
   const attached = { subject: digest, platform: '', signed: false, verified: false, created_at: null }
   return {
     digest, platforms: [], platform: 'linux/amd64', created_at: file.created_at, size: file.size, steps, history: true,
+    base: { name: 'docker.io/library/debian:12-slim', digest: `sha256:${'d'.repeat(64)}`, steps: 1 },
     attachments: [
       { ...attached, digest: layer(8), kind: 'sbom', predicate_type: 'https://spdx.dev/Document', provenance: null },
       {

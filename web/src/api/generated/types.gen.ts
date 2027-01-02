@@ -4,6 +4,21 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ImageBase = {
+    /**
+     * The reference the build used
+     */
+    name: string;
+    /**
+     * Manifest or index digest the name stood for; empty when not recorded
+     */
+    digest: string;
+    /**
+     * How many of the first `steps` come from the base image
+     */
+    steps: number;
+};
+
 export type ImageDetail = {
     digest: string;
     /**
@@ -78,6 +93,10 @@ export type ImageDetail = {
             finished_at: string | null;
         } | null;
     }>;
+    /**
+     * The image this one was built on, read from the provenance of a `--provenance=mode=max` build; null when unknown
+     */
+    base: ImageBase | null;
 };
 
 export type ImagePackages = {

@@ -42,6 +42,28 @@
       }
     },
     "schemas": {
+      "ImageBase": {
+        "type": "object",
+        "required": [
+          "name",
+          "digest",
+          "steps"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The reference the build used"
+          },
+          "digest": {
+            "type": "string",
+            "description": "Manifest or index digest the name stood for; empty when not recorded"
+          },
+          "steps": {
+            "type": "integer",
+            "description": "How many of the first `steps` come from the base image"
+          }
+        }
+      },
       "ImageDetail": {
         "type": "object",
         "required": [
@@ -52,7 +74,8 @@
           "size",
           "steps",
           "history",
-          "attachments"
+          "attachments",
+          "base"
         ],
         "properties": {
           "digest": {
@@ -209,6 +232,17 @@
                 }
               }
             }
+          },
+          "base": {
+            "description": "The image this one was built on, read from the provenance of a `--provenance=mode=max` build; null when unknown",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ImageBase"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

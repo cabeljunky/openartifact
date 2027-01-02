@@ -1080,6 +1080,14 @@ A signing key. Private key material is never part of the API.
 | `reasons` | array of [AvailabilityReason](#availabilityreason) | yes | Never empty. |
 | `version` | string | yes | - |
 
+### ImageBase
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `digest` | string | yes | Manifest or index digest the name stood for; empty when not recorded |
+| `name` | string | yes | The reference the build used |
+| `steps` | integer | yes | How many of the first `steps` come from the base image |
+
 ### ImageDetail
 
 | Field | Type | Required | Description |
@@ -1100,6 +1108,7 @@ A signing key. Private key material is never part of the API.
 | `attachments[].signed` | boolean | yes | False for a document nobody signed, such as the SBOM and provenance of `docker buildx build` |
 | `attachments[].subject` | string | yes | Digest of the image it is about: the requested one or a platform |
 | `attachments[].verified` | boolean | yes | The signature matches the repository's attestation trust |
+| `base` | any | yes | The image this one was built on, read from the provenance of a `--provenance=mode=max` build; null when unknown |
 | `created_at` | string (date-time) | yes | Nullable. |
 | `digest` | string | yes | - |
 | `history` | boolean | yes | False when the build steps are unknown: `steps` then lists the layers only |
