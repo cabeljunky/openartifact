@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { request, JSON_HEADERS } from './client'
-import type { CacheRemoval, ProxyImage, ProxyImageList } from './generated'
+import type { CacheRemoval, ProxyImage, ProxyImageList, ProxyPackageList } from './generated'
 
 export type { CacheRemoval, ProxyImage }
 
@@ -40,4 +40,21 @@ export function listProxyImages(repo: string, params: ListProxyImagesParams = {}
   const query = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) if (value) query.set(key, String(value))
   return request<ProxyImageList>(`/api/v1/repositories/${encodeURIComponent(repo)}/proxy-images?${query}`)
+}
+
+interface ProxyPackageParams {
+  page: number
+  limit: number
+  q: string
+  arch: string
+  distro: string
+  flagged: boolean
+}
+
+/** The packages whose files the proxy has cached. */
+export function listProxyPackages(repo: string, params: ProxyPackageParams): Promise<ProxyPackageList> {
+  const query = new URLSearchParams({ page: String(params.page), limit: String(params.limit) })
+  for (const key of ['q', 'arch', 'distro'] as const) if (params[key]) query.set(key, params[key])
+  if (params.flagged) query.set('flagged', 'true')
+  return request<ProxyPackageList>(`/api/v1/repositories/${encodeURIComponent(repo)}/proxy-packages?${query}`)
 }

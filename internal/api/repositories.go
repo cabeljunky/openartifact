@@ -35,6 +35,7 @@ import (
 	"github.com/openartifact/openartifact/internal/iocopy"
 	"github.com/openartifact/openartifact/internal/lazyre"
 	"github.com/openartifact/openartifact/internal/netutil"
+	"github.com/openartifact/openartifact/internal/ocipath"
 	"github.com/openartifact/openartifact/internal/pathseg"
 	"github.com/openartifact/openartifact/internal/quarantine"
 	"github.com/openartifact/openartifact/internal/repotype"
@@ -80,6 +81,7 @@ type RepositoriesStore interface {
 	reclaimMetadataBlobsStore
 	CountFileDownload(fileID string)
 	VersionDownloadStats(ctx context.Context, repoID, versionID string) (models.VersionDownloads, error)
+	ListCachedProxyFiles(ctx context.Context, repoID, after string, limit int) ([]models.CachedProxyFile, error)
 	ArtifactSecurity(ctx context.Context, repoID string, artifactIDs []string) (map[string]models.ArtifactSecurity, error)
 	CreateProjectRepository(ctx context.Context, repo *models.Repository, memberIDs []string, maxRepositories int) error
 	CreateRepositoryWithMembers(ctx context.Context, repo *models.Repository, memberIDs []string) error
@@ -265,6 +267,7 @@ func (h *RepositoriesHandler) RegisterAuthed(r chi.Router) {
 	r.Post("/api/v1/projects/{project}/repositories", h.handleCreateInProject)
 	r.Post("/api/v1/projects/{project}/repositories/{name}/transfer", h.handleTransfer)
 	r.Get("/api/v1/repositories/{name}/packages", h.handlePackages)
+	r.Get("/api/v1/repositories/{name}/proxy-packages", h.handleProxyPackages)
 	r.Get("/api/v1/repositories/{name}/packages/dependents", h.handleDependentsByName)
 	r.Get("/api/v1/repositories/{name}/packages/{id}", h.handlePackageDetail)
 	r.Get("/api/v1/repositories/{name}/packages/{id}/dependents", h.handlePackageDependents)
@@ -2293,7 +2296,15 @@ func (h *RepositoriesHandler) packageFile(
 		return nil, nil, false
 	}
 
-	ok, err := h.evaluator.Evaluate(ctx, *p, repo.Name, blob.Filename, "read")
+	authPath := blob.Filename
+	if repo.Format == "docker" && blob.Version != "" {
+		// A tag: its name is repo[/image] and its filename the digest, while
+		// permissions are evaluated on the path the registry uses. A cached
+		// manifest of a proxy has no version, its filename already is that path.
+		authPath = ocipath.Resource(blob.Name+"/manifests/"+blob.Version, blob.Name)
+	}
+
+	ok, err := h.evaluator.Evaluate(ctx, *p, repo.Name, authPath, "read")
 	if err != nil || !ok {
 		writeError(w, http.StatusForbidden, "forbidden", "access denied")
 		return nil, nil, false
