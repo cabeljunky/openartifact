@@ -129,6 +129,11 @@ export interface VulnFinding {
   epss_percentile: number | null
   epss_date: string | null
   priority: ExploitPriority
+  /** Other ids of the vulnerability. */
+  aliases: string[]
+  /** Weakness ids (`CWE-79`). */
+  cwes: string[]
+  published_at: string
 }
 
 /** The findings of a full scan, with missing fields normalised (a server without exploitation data sends none of the signals). */
@@ -152,6 +157,9 @@ export function vulnFindings(scan: VulnScan): VulnFinding[] {
       epss_percentile: v.epss_percentile ?? null,
       epss_date: v.epss_date ?? null,
       priority: v.priority ?? severityPriority(severity),
+      aliases: v.aliases ?? [],
+      cwes: v.cwes ?? [],
+      published_at: String(v.published_at ?? ''),
     }
   })
 }

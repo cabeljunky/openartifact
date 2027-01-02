@@ -5,71 +5,75 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
 <template>
-  <p v-if="!findings.length" class="text-sm text-muted">{{ t('security.vuln.noFindings') }}</p>
-  <template v-else>
-    <div class="mb-3 flex flex-wrap items-center gap-2">
-      <input v-model="search" type="search" :aria-label="t('security.filter.search')" :placeholder="t('security.filter.searchPlaceholder')"
-        class="w-full max-w-xs rounded-md border border-border bg-surface px-3 py-2 text-sm" data-testid="finding-search" />
-      <select v-model="severity" :aria-label="t('security.filter.severity')" class="rounded-md border border-border bg-surface px-3 py-2 text-sm" data-testid="finding-severity">
-        <option value="">{{ t('security.filter.allSeverities') }}</option>
-        <option v-for="s in severities" :key="s" :value="s">{{ s }}</option>
-      </select>
-    </div>
-    <p v-if="!filtered.length" class="text-sm text-muted" role="status">{{ t('ui.state.filtered.title') }}</p>
-    <TableScroller v-else>
-    <table class="w-full text-sm">
-      <thead class="border-b border-border">
-        <tr>
-          <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.id') }}</th>
-          <th v-if="hasPackage" scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.common.package') }}</th>
-          <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.severity') }}</th>
-          <th scope="col" data-drop-order="3" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.exploit') }}</th>
-          <th scope="col" data-drop-order="2" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.cvss') }}</th>
-          <th scope="col" data-drop-order="1" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.fixedIn') }}</th>
-          <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.summary') }}</th>
-          <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vex.eyebrow') }}</th>
-          <th v-if="canDecide" scope="col" class="py-2 pl-3" :class="ACTIONS_HEAD"><span class="sr-only">{{ t('common.actions') }}</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="f in visibleFindings" :key="f.rowKey" class="group/row border-b border-border last:border-0 align-top" data-testid="finding-row">
-          <td class="py-2 pr-3 font-mono text-xs">
-            <a v-if="f.advisory" :href="f.advisory" target="_blank" rel="noopener noreferrer" class="break-all text-primary underline" data-testid="finding-advisory">{{ f.id }}</a>
-            <template v-else>{{ f.id }}</template>
-            <div v-if="f.cve && f.cve !== f.id" class="text-muted" data-testid="finding-cve">{{ f.cve }}</div>
-          </td>
-          <td v-if="hasPackage" class="break-all py-2 pr-3 text-xs font-mono" data-testid="finding-package">{{ f.package || '—' }}</td>
-          <td class="py-2 pr-3 text-xs">{{ f.severity || 'UNKNOWN' }}</td>
-          <td class="py-2 pr-3" data-testid="finding-exploit">
-            <div class="flex flex-wrap items-center gap-1">
-              <KevBadge v-if="f.kev" :date-added="f.kev_date_added" :due-date="f.kev_due_date" :ransomware="f.kev_ransomware" />
-              <EpssBadge v-if="f.epss !== null" :score="f.epss" :percentile="f.epss_percentile" :date="f.epss_date" :elevated="f.priority === 'epss'" />
-              <span v-if="!f.kev && f.epss === null" class="text-xs text-muted">—</span>
-            </div>
-          </td>
-          <td class="py-2 pr-3 text-xs font-mono">{{ f.cvss > 0 ? f.cvss : '—' }}</td>
-          <td class="py-2 pr-3 text-xs font-mono">{{ f.fixed_in || '—' }}</td>
-          <td class="whitespace-normal break-words py-2 pr-3 text-xs text-muted" :class="GROW_CELL" data-testid="finding-summary">{{ f.summary || '—' }}</td>
-          <td class="py-2 pr-3">
-            <div v-if="vexByVuln.get(f.id)" class="flex flex-col items-start gap-1">
-              <VexStatusBadge :status="vexByVuln.get(f.id)!.status" data-testid="finding-vex-status" />
-              <VexSourceBadge :record="vexByVuln.get(f.id)!" />
-            </div>
-          </td>
-          <td v-if="canDecide" class="py-2 pl-3" :class="ACTIONS_CELL">
-            <RowActions :actions="decisionActions(f.id)" @action="emit('decide', f.id)" />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    </TableScroller>
-    <Pagination v-if="filtered.length > PAGE_SIZE" :total="filtered.length" :page="page" :limit="PAGE_SIZE" @change="page = $event" />
-  </template>
+  <div>
+    <p v-if="!findings.length" class="text-sm text-muted">{{ t('security.vuln.noFindings') }}</p>
+    <template v-else>
+      <div class="mb-3 flex flex-wrap items-center gap-2">
+        <input v-model="search" type="search" :aria-label="t('security.filter.search')" :placeholder="t('security.filter.searchPlaceholder')"
+          class="w-full max-w-xs rounded-md border border-border bg-surface px-3 py-2 text-sm" data-testid="finding-search" />
+        <select v-model="severity" :aria-label="t('security.filter.severity')" class="rounded-md border border-border bg-surface px-3 py-2 text-sm" data-testid="finding-severity">
+          <option value="">{{ t('security.filter.allSeverities') }}</option>
+          <option v-for="s in severities" :key="s" :value="s">{{ s }}</option>
+        </select>
+      </div>
+      <p v-if="!filtered.length" class="text-sm text-muted" role="status">{{ t('ui.state.filtered.title') }}</p>
+      <TableScroller v-else>
+      <table class="w-full text-sm">
+        <thead class="border-b border-border">
+          <tr>
+            <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.id') }}</th>
+            <th v-if="hasPackage" scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.common.package') }}</th>
+            <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.severity') }}</th>
+            <th scope="col" data-drop-order="3" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.exploit') }}</th>
+            <th scope="col" data-drop-order="2" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.cvss') }}</th>
+            <th scope="col" data-drop-order="1" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.fixedIn') }}</th>
+            <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vuln.finding.summary') }}</th>
+            <th scope="col" class="text-left py-2 pr-3 text-muted font-medium">{{ t('security.vex.eyebrow') }}</th>
+            <th v-if="canDecide" scope="col" class="py-2 pl-3" :class="ACTIONS_HEAD"><span class="sr-only">{{ t('common.actions') }}</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="f in visibleFindings" :key="f.rowKey" class="group/row border-b border-border last:border-0 align-top" data-testid="finding-row">
+            <td class="py-2 pr-3 font-mono text-xs">
+              <button type="button" class="break-all text-left text-primary hover:underline" data-testid="finding-open" @click="show(f)">{{ f.id }}</button>
+              <a v-if="f.advisory" :href="f.advisory" target="_blank" rel="noopener noreferrer" :aria-label="`${t('security.vuln.finding.upstream')}: ${f.id}`" :title="t('security.vuln.finding.upstream')" class="ml-1 inline-block align-middle text-muted hover:text-foreground" data-testid="finding-advisory"><ArrowTopRightOnSquareIcon class="h-3.5 w-3.5" aria-hidden="true" /></a>
+              <div v-if="f.cve && f.cve !== f.id" class="text-muted" data-testid="finding-cve">{{ f.cve }}</div>
+            </td>
+            <td v-if="hasPackage" class="break-all py-2 pr-3 text-xs font-mono" data-testid="finding-package">{{ f.package || '—' }}</td>
+            <td class="py-2 pr-3 text-xs">{{ f.severity || 'UNKNOWN' }}</td>
+            <td class="py-2 pr-3" data-testid="finding-exploit">
+              <div class="flex flex-wrap items-center gap-1">
+                <KevBadge v-if="f.kev" :date-added="f.kev_date_added" :due-date="f.kev_due_date" :ransomware="f.kev_ransomware" />
+                <EpssBadge v-if="f.epss !== null" :score="f.epss" :percentile="f.epss_percentile" :date="f.epss_date" :elevated="f.priority === 'epss'" />
+                <span v-if="!f.kev && f.epss === null" class="text-xs text-muted">—</span>
+              </div>
+            </td>
+            <td class="py-2 pr-3 text-xs font-mono">{{ f.cvss > 0 ? f.cvss : '—' }}</td>
+            <td class="py-2 pr-3 text-xs font-mono">{{ f.fixed_in || '—' }}</td>
+            <td class="whitespace-normal break-words py-2 pr-3 text-xs text-muted" :class="GROW_CELL" data-testid="finding-summary">{{ f.summary || '—' }}</td>
+            <td class="py-2 pr-3">
+              <div v-if="vexByVuln.get(f.id)" class="flex flex-col items-start gap-1">
+                <VexStatusBadge :status="vexByVuln.get(f.id)!.status" data-testid="finding-vex-status" />
+                <VexSourceBadge :record="vexByVuln.get(f.id)!" />
+              </div>
+            </td>
+            <td v-if="canDecide" class="py-2 pl-3" :class="ACTIONS_CELL">
+              <RowActions :actions="decisionActions(f.id)" @action="emit('decide', f.id)" />
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      </TableScroller>
+      <Pagination v-if="filtered.length > PAGE_SIZE" :total="filtered.length" :page="page" :limit="PAGE_SIZE" @change="page = $event" />
+    </template>
+    <!-- Inside the table's own tree: the finding drawer of the Security page would take a click outside it as its own close. -->
+    <VulnerabilityDrawer v-if="shown" :open="detailsOpen" :vuln="shown" :artifact="`${scan.package_name}@${scan.package_version}`" :vex="vexByVuln.get(shown.id)" @close="detailsOpen = false" />
+  </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { CheckBadgeIcon } from '@heroicons/vue/20/solid'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { ArrowTopRightOnSquareIcon, CheckBadgeIcon } from '@heroicons/vue/20/solid'
 import RowActions, { type RowAction } from './ui/RowActions.vue'
 import TableScroller from './ui/TableScroller.vue'
 import Pagination from './Pagination.vue'
@@ -78,11 +82,14 @@ import VexSourceBadge from './VexSourceBadge.vue'
 import VexStatusBadge from './VexStatusBadge.vue'
 import EpssBadge from './security/EpssBadge.vue'
 import KevBadge from './security/KevBadge.vue'
-import { vulnFindings, type VulnScan } from '../api/security'
+import { vulnFindings, type VulnFinding, type VulnScan } from '../api/security'
 import type { VexRecord } from '../api/vex'
 import { sortVulns } from '../lib/exploitPriority'
 import { safeHttpUrl } from '../lib/artifactLinks'
 import { t, tp } from '../i18n'
+
+// Loads with the first vulnerability that is opened.
+const VulnerabilityDrawer = defineAsyncComponent(() => import('./security/VulnerabilityDrawer.vue'))
 
 const props = withDefaults(defineProps<{
   scan: VulnScan
@@ -93,6 +100,14 @@ const props = withDefaults(defineProps<{
 }>(), { canDecide: true })
 
 const emit = defineEmits<{ decide: [vulnId: string] }>()
+
+const shown = ref<VulnFinding | null>(null)
+const detailsOpen = ref(false)
+
+function show(finding: VulnFinding): void {
+  shown.value = finding
+  detailsOpen.value = true
+}
 
 function decisionActions(vulnId: string): RowAction[] {
   return [{ key: 'decide', label: tp('security.vuln.rowAction', { action: t('security.vex.decision'), name: vulnId }), icon: CheckBadgeIcon }]
