@@ -22,6 +22,7 @@ import (
 	"github.com/openartifact/openartifact/internal/sbom"
 	"github.com/openartifact/openartifact/internal/storage"
 	"github.com/openartifact/openartifact/internal/urlparams"
+	"github.com/openartifact/openartifact/internal/vuln"
 	"github.com/openartifact/openartifact/pkg/logger"
 )
 
@@ -32,10 +33,20 @@ const (
 	// maxProvenanceBytes bounds a provenance statement, which holds the whole
 	// build definition.
 	maxProvenanceBytes = 16 << 20
+	// maxBaseLookupReads and maxBaseLookupBytes bound all that is read to find the
+	// base of one image: whoever pushed the manifests decides what they list.
+	maxBaseLookupReads = 32
+	maxBaseLookupBytes = 32 << 20
 )
 
 // errNoImage is returned for a digest that names no image of the repository.
 var errNoImage = errors.New("the repository has no image with this digest")
+
+// errTooLarge is the errNoImage of a document above the limit, which was read up to it.
+var errTooLarge = fmt.Errorf("%w: it is too large", errNoImage)
+
+// errBaseLookup is returned when finding the base of an image takes too much reading.
+var errBaseLookup = errors.New("the image lists too many or too large attestations")
 
 type imageStore interface {
 	repoAccessStore
@@ -117,6 +128,9 @@ type imagePackage struct {
 	Version  string   `json:"version"`
 	PURL     string   `json:"purl"`
 	Licenses []string `json:"licenses"`
+	// ScanPackage is what the findings of an image scan call the package, ""
+	// when no scanner covers it.
+	ScanPackage string `json:"scan_package"`
 	// Layer is the digest of the layer that brought the package in, "" when the
 	// SBOM does not say.
 	Layer string `json:"layer"`
@@ -173,6 +187,10 @@ func (h *ImagesHandler) handlePackages(w http.ResponseWriter, r *http.Request) {
 		}
 		if p.Licenses == nil {
 			p.Licenses = []string{}
+		}
+
+		if scanned, ok := vuln.PackageFromPURL(c.PURL); ok {
+			p.ScanPackage = scanned.Label()
 		}
 
 		resp.Packages = append(resp.Packages, p)
@@ -250,20 +268,22 @@ func (h *ImagesHandler) addBase(ctx context.Context, repoID, digest string, img 
 		return err //nolint:wrapcheck // the store says what it looked up
 	}
 
+	lookup := baseLookup{h: h, repoID: repoID, seen: map[string]struct{}{}}
+
 	for _, index := range indexes {
-		body, err := h.content(ctx, repoID, index, maxImageManifestBytes)
+		body, err := lookup.read(ctx, index, maxImageManifestBytes)
 		if err != nil {
 			return err
 		}
 
 		for _, att := range imageinfo.Attestations(body, digest) {
-			manifest, err := h.content(ctx, repoID, att, maxImageManifestBytes)
+			manifest, err := lookup.read(ctx, att, maxImageManifestBytes)
 			if err != nil {
 				return err
 			}
 
 			for _, statement := range imageinfo.ProvenanceStatements(manifest) {
-				provenance, err := h.content(ctx, repoID, statement, maxProvenanceBytes)
+				provenance, err := lookup.read(ctx, statement, maxProvenanceBytes)
 				if err != nil {
 					return err
 				}
@@ -276,6 +296,43 @@ func (h *ImagesHandler) addBase(ctx context.Context, repoID, digest string, img 
 	}
 
 	return nil
+}
+
+// baseLookup reads the documents that lead to the base of one image, each once
+// and within a budget.
+type baseLookup struct {
+	h      *ImagesHandler
+	repoID string
+	seen   map[string]struct{}
+	bytes  int64
+}
+
+// read is content, empty for a document that was read before, as it held no base,
+// and for one the repository does not hold: another may still lead to the base.
+func (l *baseLookup) read(ctx context.Context, digest string, limit int64) ([]byte, error) {
+	if _, ok := l.seen[digest]; ok {
+		return nil, nil
+	}
+
+	left := maxBaseLookupBytes - l.bytes
+	if len(l.seen) == maxBaseLookupReads || left <= 0 {
+		return nil, errBaseLookup
+	}
+
+	l.seen[digest] = struct{}{}
+
+	body, err := l.h.content(ctx, l.repoID, digest, min(limit, left))
+	l.bytes += int64(len(body))
+
+	if errors.Is(err, errTooLarge) {
+		l.bytes += min(limit, left)
+	}
+
+	if errors.Is(err, errNoImage) {
+		return nil, nil
+	}
+
+	return body, err
 }
 
 // content reads a manifest or blob the repository holds; errNoImage when it
@@ -307,7 +364,7 @@ func (h *ImagesHandler) content(ctx context.Context, repoID, digest string, limi
 	}
 
 	if int64(len(body)) > limit {
-		return nil, errNoImage
+		return nil, errTooLarge
 	}
 
 	return body, nil

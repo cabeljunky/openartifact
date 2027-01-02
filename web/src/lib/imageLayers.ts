@@ -26,12 +26,15 @@ export function stepCommand(createdBy: string): string {
   return shell.test(text) ? text.replace(shell, 'RUN ') : text
 }
 
-const packageKey = (p: Pick<ImagePackage, 'name' | 'version'>): string => `${p.name}@${p.version}`
-
 /** The findings of the image's scans, most urgent first, each tied to the layer of its package. */
 export function imageFindings(scans: readonly VulnScan[], packages: readonly ImagePackage[]): ImageFinding[] {
   const layers = new Map<string, string>()
-  for (const p of packages) if (p.layer && !layers.has(packageKey(p))) layers.set(packageKey(p), p.layer)
+  const add = (key: string, layer: string): void => {
+    if (key && layer && !layers.has(key)) layers.set(key, layer)
+  }
+  for (const p of packages) add(p.scan_package, p.layer)
+  // An imported report names packages its own way, often as the SBOM does.
+  for (const p of packages) add(`${p.name}@${p.version}`, p.layer)
   const found = new Map<string, ImageFinding>()
   for (const scan of scans) {
     for (const f of vulnFindings(scan)) {
@@ -68,6 +71,8 @@ export interface StepGroup {
 /** The steps of an image, the base image's apart from its own when the base is known. */
 export function stepGroups(image: Pick<ImageDetail, 'steps' | 'base'>, counts: ReadonlyMap<string, SeverityCounts>): StepGroup[] {
   const split = image.base?.steps ?? 0
+  // A layer can occur in both groups: its findings count in the first, the one that brought it in.
+  const seen = new Set<string>()
   return [
     { base: image.base, start: 0, steps: image.steps.slice(0, split) },
     { base: null, start: split, steps: image.steps.slice(split) },
@@ -75,7 +80,9 @@ export function stepGroups(image: Pick<ImageDetail, 'steps' | 'base'>, counts: R
     .filter((g) => g.steps.length > 0)
     .map((g) => {
       const sum: SeverityCounts = { critical: 0, high: 0, medium: 0, low: 0 }
-      for (const digest of new Set(g.steps.map((s) => s.digest))) {
+      for (const { digest } of g.steps) {
+        if (seen.has(digest)) continue
+        seen.add(digest)
         const c = counts.get(digest)
         if (c) for (const s of ['critical', 'high', 'medium', 'low'] as const) sum[s] += c[s]
       }

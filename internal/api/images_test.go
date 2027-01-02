@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/openartifact/openartifact/internal/auth"
 	"github.com/openartifact/openartifact/internal/database/models"
+	"github.com/openartifact/openartifact/internal/imageinfo"
 	"github.com/openartifact/openartifact/internal/imagesbom"
 	"github.com/openartifact/openartifact/internal/middleware"
 	"github.com/openartifact/openartifact/internal/sbom"
@@ -33,6 +35,10 @@ type imageContent struct {
 	data      map[string]string
 	referrers map[string][]*models.DockerManifest
 	signed    signedAttachments
+	gets      map[string]int // counts the reads, when set
+	// indexes replaces the index "d", and broken is a blob the storage fails to read.
+	indexes []string
+	broken  string
 }
 
 // signedAttachments are the indexed attachments, by subject; their predicate is always the same.
@@ -65,13 +71,25 @@ func (c imageContent) DockerIndexesOfManifest(_ context.Context, _, digest strin
 		return nil, nil
 	}
 
+	if c.indexes != nil {
+		return c.indexes, nil
+	}
+
 	return []string{testDigest("d")}, nil
 }
 
 func (c imageContent) Get(_ context.Context, key string) (io.ReadCloser, error) {
+	if c.broken == "sha256:"+key {
+		return nil, io.ErrUnexpectedEOF
+	}
+
 	body, ok := c.data["sha256:"+key]
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", storage.ErrBlobNotFound, key)
+	}
+
+	if c.gets != nil {
+		c.gets["sha256:"+key]++
 	}
 
 	return io.NopCloser(bytes.NewReader([]byte(body))), nil
@@ -116,7 +134,8 @@ func getImage(t *testing.T, repo *models.Repository, pkgs imagePackages, admin b
 			"5",
 		) + `","annotations":{"in-toto.io/predicate-type":"https://slsa.dev/provenance/v1"}}]}`,
 		testDigest("5"): `{"predicate":{"buildDefinition":{"internalParameters":{"buildConfig":{"llbDefinition":[
-			{"id":"step0","op":{"Op":{"source":{"identifier":"docker-image://debian:13@sha256:dd"}}}}]}}},
+			{"id":"step0","op":{"Op":{"source":{"identifier":"docker-image://debian:13@sha256:dd"}}}},
+			{"id":"step1","inputs":["step0:0"],"op":{"Op":{}}}]}}},
 			"runDetails":{"metadata":{"buildkit_metadata":{"layers":{"step0:0":[[{"digest":"` + testDigest("1") + `"}]]}}}}}}`,
 	}}
 
@@ -205,13 +224,125 @@ func TestGetImage(t *testing.T) {
 func TestGetImageBase(t *testing.T) {
 	repo := &models.Repository{ID: "r", Name: "images", Format: "docker", RepoType: "hosted"}
 
-	for digest, want := range map[string]string{
-		testDigest("a"): `"base":{"name":"debian:13","digest":"sha256:dd","steps":1}`,
-		testDigest("b"): `"base":null`,
+	for _, tt := range []struct{ name, digest, want string }{
+		{"from the provenance", testDigest("a"), `"base":{"name":"debian:13","digest":"sha256:dd","steps":1}`},
+		{"in no index", testDigest("b"), `"base":null`},
 	} {
-		if w := getImage(t, repo, imagePackages{}, false, digest); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), want) {
-			t.Errorf("status = %d, body = %s; want %s", w.Code, w.Body, want)
+		t.Run(tt.name, func(t *testing.T) {
+			w := getImage(t, repo, imagePackages{}, false, tt.digest)
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), tt.want) {
+				t.Errorf("status = %d, body = %s; want %s", w.Code, w.Body, tt.want)
+			}
+		})
+	}
+}
+
+// TestAddBaseBoundsItsReads: a pushed manifest can list any number of documents.
+func TestAddBaseBoundsItsReads(t *testing.T) {
+	image, index := testDigest("a"), testDigest("d")
+	numbered := func(n int) string { return fmt.Sprintf("sha256:%064d", n) }
+	attestation := func(digest string) string {
+		return `{"digest":"` + digest + `","annotations":{"vnd.docker.reference.type":"attestation-manifest","vnd.docker.reference.digest":"` + image + `"}}`
+	}
+	statement := func(digest string) string {
+		return `{"digest":"` + digest + `","annotations":{"in-toto.io/predicate-type":"https://slsa.dev/provenance/v1"}}`
+	}
+
+	addBase := func(t *testing.T, data map[string]string) (map[string]int, error) {
+		t.Helper()
+
+		db := imageContent{data: data, gets: map[string]int{}}
+		h := &ImagesHandler{images: db, blobs: db}
+
+		return db.gets, h.addBase(t.Context(), "r", image, &imageinfo.Image{Steps: []imageinfo.Step{{Digest: "l1"}}})
+	}
+
+	t.Run("a repeated document is read once", func(t *testing.T) {
+		gets, err := addBase(t, map[string]string{
+			index:       `{"manifests":[` + strings.Repeat(attestation(numbered(1))+",", 50) + attestation(numbered(2)) + `]}`,
+			numbered(1): `{"layers":[` + strings.Repeat(statement(numbered(3))+",", 50) + statement(numbered(3)) + `]}`,
+			numbered(2): `{"layers":[` + statement(numbered(3)) + `]}`,
+			numbered(3): `{}`,
+		})
+		if want := map[string]int{index: 1, numbered(1): 1, numbered(2): 1, numbered(3): 1}; err != nil || !maps.Equal(gets, want) {
+			t.Errorf("reads = %v, %v; want %v", gets, err, want)
 		}
+	})
+
+	for _, tt := range []struct {
+		name string
+		size int
+		want int // reads
+	}{
+		{"many documents", 2, maxBaseLookupReads},
+		{"large documents", maxProvenanceBytes / 2, 2 + maxBaseLookupBytes/(maxProvenanceBytes/2)},
+		{"documents above the limit", maxProvenanceBytes + 1, 2 + maxBaseLookupBytes/maxProvenanceBytes},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			body := "{" + strings.Repeat(" ", tt.size-2) + "}"
+			data := map[string]string{index: `{"manifests":[` + attestation(numbered(0)) + `]}`}
+
+			var statements []string
+
+			for n := 1; n <= 2*maxBaseLookupReads; n++ {
+				data[numbered(n)] = body
+				statements = append(statements, statement(numbered(n)))
+			}
+
+			data[numbered(0)] = `{"layers":[` + strings.Join(statements, ",") + `]}`
+
+			if gets, err := addBase(t, data); err == nil || len(gets) != tt.want {
+				t.Errorf("read %d documents, %v; want %d and an error", len(gets), err, tt.want)
+			}
+		})
+	}
+}
+
+// TestAddBaseSkipsMissingContent: a repository need not hold all an index lists,
+// such as a proxy that only cached what a client pulled.
+func TestAddBaseSkipsMissingContent(t *testing.T) {
+	image, newer, older, att, doc := testDigest("a"), testDigest("1"), testDigest("2"), testDigest("3"), testDigest("4")
+	listing := func(digest string) string {
+		return `{"manifests":[{"digest":"` + digest + `","annotations":{
+			"vnd.docker.reference.type":"attestation-manifest","vnd.docker.reference.digest":"` + image + `"}}]}`
+	}
+	manifest := func(digest string) string {
+		return `{"layers":[{"digest":"` + digest + `","annotations":{"in-toto.io/predicate-type":"https://slsa.dev/provenance/v1"}}]}`
+	}
+	data := map[string]string{
+		older: listing(att), att: manifest(doc),
+		doc: `{"predicate":{"buildConfig":{"llbDefinition":[
+			{"id":"step0","op":{"Op":{"source":{"identifier":"docker-image://debian:13"}}}},{"id":"step1","inputs":["step0:0"]}]},
+			"metadata":{"https://mobyproject.org/buildkit@v1#metadata":{"layers":{"step0:0":[[{"digest":"l1"}]]}}}}}`,
+	}
+	other, missing := testDigest("5"), testDigest("6")
+
+	for _, tt := range []struct {
+		name   string
+		newer  map[string]string
+		broken string
+		found  bool
+	}{
+		{"the newer index", nil, "", true},
+		{"its attestation manifest", map[string]string{newer: listing(missing)}, "", true},
+		{"its statement", map[string]string{newer: listing(other), other: manifest(missing)}, "", true},
+		{"a storage failure is no missing content", nil, newer, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := imageContent{data: maps.Clone(data), indexes: []string{newer, older}, broken: tt.broken}
+			maps.Copy(db.data, tt.newer)
+
+			if tt.broken != "" {
+				db.data[tt.broken] = "{}"
+			}
+
+			img := &imageinfo.Image{Steps: []imageinfo.Step{{Digest: "l1"}}}
+			h := &ImagesHandler{images: db, blobs: db}
+
+			if err := h.addBase(t.Context(), "r", image, img); (err == nil) != tt.found || (img.Base != nil) != tt.found {
+				t.Errorf("base = %+v, %v; want one: %v", img.Base, err, tt.found)
+			}
+		})
 	}
 }
 
@@ -247,6 +378,7 @@ func TestGetImagePackages(t *testing.T) {
 			{Name: "bash", Version: "5"},
 			{Name: "curl", Version: "8", PURL: "pkg:deb/debian/curl@8"},
 			{Name: "x", Version: "1"},
+			{Name: "log4j-core", Version: "2.14.1", PURL: "pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1"},
 		},
 		// bash is also proven by the package database a later layer wrote.
 		layers: map[string][]string{"bash@5": {testDigest("2"), testDigest("1")}, "pkg:deb/debian/curl@8": {testDigest("4")}},
@@ -256,13 +388,19 @@ func TestGetImagePackages(t *testing.T) {
 		w := getImage(t, repo, pkgs, true, path)
 
 		var got imagePackagesResponse
-		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !got.SBOM || len(got.Packages) != 3 {
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || !got.SBOM || len(got.Packages) != 4 {
 			t.Fatalf("status = %d, body = %s (%v)", w.Code, w.Body, err)
 		}
 
 		for n, want := range []string{testDigest("1"), testDigest("2"), ""} {
 			if p := got.Packages[n]; p.Layer != want {
 				t.Errorf("layer of %s = %q, want %q", p.Name, p.Layer, want)
+			}
+		}
+
+		for n, want := range []string{"", "curl@8", "", "org.apache.logging.log4j:log4j-core@2.14.1"} {
+			if p := got.Packages[n]; p.ScanPackage != want {
+				t.Errorf("scan package of %s = %q, want %q", p.Name, p.ScanPackage, want)
 			}
 		}
 	})
