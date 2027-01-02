@@ -206,12 +206,32 @@ func walkChart(r io.Reader, budget *chartBudget, depth int) (io.Reader, error) {
 }
 
 // isPackedSubchart reports whether helm unpacks the file of this name in a chart
-// archive: charts/<file>.tgz of the chart or of a subchart directory, unless the
-// file name starts with "_" or ".".
+// archive: charts/<file>.tgz of the chart itself or of a subchart directory
+// (charts/<dir>/charts/<file>.tgz). Helm drops the first folder of a name, the
+// chart root, and skips what starts with "_" or "." in a charts folder. A charts
+// folder anywhere else (files/charts) holds ordinary files.
 func isPackedSubchart(name string) bool {
-	dir, file := path.Split(path.Clean(strings.ReplaceAll(name, "\\", "/")))
+	separator := "/"
+	if strings.Contains(name, "\\") {
+		separator = "\\"
+	}
 
-	return path.Base(dir) == "charts" && path.Ext(file) == ".tgz" && !strings.HasPrefix(file, "_") && !strings.HasPrefix(file, ".")
+	_, rel, _ := strings.Cut(name, separator)
+	rel = path.Clean(strings.ReplaceAll(rel, separator, "/"))
+
+	for {
+		inCharts, ok := strings.CutPrefix(rel, "charts/")
+		if !ok || strings.HasPrefix(inCharts, "_") || strings.HasPrefix(inCharts, ".") {
+			return false
+		}
+
+		subchart, rest, isDir := strings.Cut(inCharts, "/")
+		if !isDir {
+			return path.Ext(subchart) == ".tgz"
+		}
+
+		rel = rest
+	}
 }
 
 // parseTrivyConfig returns one finding per failed check, with the templates it
