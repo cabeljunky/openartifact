@@ -230,6 +230,12 @@ WITH refs AS MATERIALIZED (
     SELECT m.repository_id, m.digest
     FROM docker_manifests m
     WHERE m.repository_id = ANY($1::uuid[]) AND m.deleted_at IS NULL
+    UNION
+    SELECT c.repository_id, 'sha256:' || c.blob_key
+    FROM repositories r
+    JOIN proxy_cache_entries c ON c.repository_id = r.id
+    WHERE r.id = ANY($1::uuid[]) AND r.format = 'docker'
+      AND c.blob_key IS NOT NULL AND c.cache_key LIKE '%/manifests/%'
 ), live AS MATERIALIZED (
     SELECT ref.id, ref.repository_id
     FROM refs ref
