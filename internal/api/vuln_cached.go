@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 
 	pkgdeb "github.com/M0Rf30/pkgformat/deb"
@@ -25,6 +26,10 @@ import (
 // maxCachedPackageRead bounds the cached package file a scan request reads.
 const maxCachedPackageRead = 2 << 30
 
+// maxConcurrentCachedReads bounds the cached packages scan requests read at
+// once: a deb is copied to a temporary file first.
+const maxConcurrentCachedReads = 2
+
 var (
 	// errScanPackageRequired refuses a scan that names no package version and
 	// whose artifact is no cached file of a proxy repository.
@@ -33,6 +38,9 @@ var (
 	errNotCachedPackage = errors.New("the cached file is not a package of this ecosystem, or its name has no version")
 	// errCachedPackageUnreadable refuses the scan of a damaged cached package.
 	errCachedPackageUnreadable = errors.New("the cached package file cannot be read")
+	// errCachedReadCanceled ends a request that was canceled while it waited to
+	// read its cached package.
+	errCachedReadCanceled = errors.New("request canceled")
 )
 
 // cachedPackageReaders read the package of a cached file from the file itself,
@@ -85,17 +93,9 @@ func (h *VulnHandler) scanPackage(
 		return asked, errScanPackageRequired
 	}
 
-	name, version, ok := proxy.FileCoordinates(repo.Format, blob.Filename)
-	if !ok {
-		return asked, errNotCachedPackage
-	}
-
-	pkg := vuln.Package{Name: name, Version: version}
-
-	if read, found := cachedPackageReaders[repo.Format]; found && h.blobs != nil {
-		if pkg, err = h.readCached(ctx, blob.SHA256, read); err != nil {
-			return asked, err
-		}
+	pkg, err := h.cachedPackage(ctx, repo.Format, blob)
+	if err != nil {
+		return asked, err
 	}
 
 	pkg.Ecosystem = asked.Ecosystem
@@ -103,9 +103,36 @@ func (h *VulnHandler) scanPackage(
 	return pkg, nil
 }
 
+// cachedPackage returns the package of a cached file: from the file itself when
+// its format has a reader, whatever the file is called, else from its path.
+func (h *VulnHandler) cachedPackage(ctx context.Context, format string, blob *models.ComponentBlob) (vuln.Package, error) {
+	if read, found := cachedPackageReaders[format]; found && h.blobs != nil {
+		if !proxy.IsPackageFile(format, blob.Filename) {
+			return vuln.Package{}, errNotCachedPackage
+		}
+
+		return h.readCached(ctx, blob.SHA256, read)
+	}
+
+	name, version, ok := proxy.FileCoordinates(format, blob.Filename)
+	if !ok {
+		return vuln.Package{}, errNotCachedPackage
+	}
+
+	return vuln.Package{Name: name, Version: version}, nil
+}
+
+// readCached reads a package from its cached file. The gate also holds for a
+// handler that forwards its scans, which has no scan slots.
 func (h *VulnHandler) readCached(
 	ctx context.Context, sha256 string, read func(io.Reader) (vuln.Package, error),
 ) (vuln.Package, error) {
+	if err := h.cachedReadGate.Acquire(ctx); err != nil {
+		return vuln.Package{}, fmt.Errorf("%w: %w", errCachedReadCanceled, err)
+	}
+
+	defer h.cachedReadGate.Release()
+
 	rc, err := h.blobs.Get(ctx, sha256)
 	if err != nil {
 		return vuln.Package{}, fmt.Errorf("open cached file: %w", err)
@@ -154,7 +181,23 @@ func readCachedRPM(r io.Reader) (vuln.Package, error) {
 		return vuln.Package{}, fmt.Errorf("parse rpm: %w", err)
 	}
 
-	return vuln.Package{Name: p.Name, Version: p.Version, Release: p.Release, Epoch: int(p.Epoch)}, nil
+	return cachedRPMPackage(p), nil
+}
+
+// cachedRPMPackage returns p with the whole "[epoch:]version-release" as its
+// version, which osv and the stored scan take as it is. Grype and trivy split
+// it again (rpmEVR of internal/vuln).
+func cachedRPMPackage(p *pkgrpm.Package) vuln.Package {
+	version := p.Version
+	if version != "" && p.Release != "" {
+		version += "-" + p.Release
+	}
+
+	if version != "" && p.Epoch > 0 {
+		version = strconv.FormatUint(uint64(p.Epoch), 10) + ":" + version
+	}
+
+	return vuln.Package{Name: p.Name, Version: version, Release: p.Release, Epoch: int(p.Epoch)}
 }
 
 // writeScanPackageError answers a request whose package scanPackage could not tell.
@@ -162,6 +205,8 @@ func (h *VulnHandler) writeScanPackageError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errScanPackageRequired), errors.Is(err, errNotCachedPackage):
 		writeError(w, http.StatusBadRequest, "validation_failed", err.Error())
+	case errors.Is(err, errCachedReadCanceled):
+		writeError(w, http.StatusServiceUnavailable, "unavailable", errCachedReadCanceled.Error())
 	case errors.Is(err, errCachedPackageUnreadable):
 		h.log.Warnw("scan vuln: cached package unreadable", "error", err)
 		writeError(w, http.StatusUnprocessableEntity, "unreadable_artifact", errCachedPackageUnreadable.Error())
