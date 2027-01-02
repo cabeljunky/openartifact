@@ -98,6 +98,7 @@ func (a *app) buildVulnScanning() *api.VulnHandler {
 		WithExploit(a.workers.exploit).
 		WithApkSources(vuln.NewApkSources(a.db, a.store.blobs)).
 		WithBlobs(a.store.blobs).
+		WithBundled(a.db, a.store.blobs).
 		WithOSVMirror(a.cfg.OSVMirror).
 		WithImageScanners(a.cfg.Scanners.Image)
 

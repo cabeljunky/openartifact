@@ -64,4 +64,4 @@ Unless an endpoint says otherwise, a request must satisfy one of: `bearerAuth` o
 
 ## Schemas
 
-All 226 named request and response objects are on the [schemas page](schemas.md).
+All 228 named request and response objects are on the [schemas page](schemas.md).
