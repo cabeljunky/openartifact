@@ -171,7 +171,7 @@ func readCachedDeb(r io.Reader) (vuln.Package, error) {
 
 	defer spool.Close()
 
-	deb, err := pkgdeb.ParseDebFileAt(spool, spool.Size())
+	deb, err := pkgdeb.ParseDebFile(spool, spool.Size(), pkgdeb.ParseOptions{MaxFileSize: maxCachedPackageRead})
 	if err != nil {
 		return vuln.Package{}, fmt.Errorf("parse deb: %w", err)
 	}
