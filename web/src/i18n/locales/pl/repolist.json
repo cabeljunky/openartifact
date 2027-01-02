@@ -93,6 +93,7 @@
   "rl.members.moveDown": "Przesuń w dół",
   "rl.security.unscanned": "Nieskanowane",
   "rl.security.clean": "Czyste",
+  "rl.security.flagged": "Wymaga przeglądu",
   "rl.security.secrets_one": "{n} sekret",
   "rl.security.secrets_other": "{n} sekretu",
   "rl.security.secrets_few": "{n} sekrety",

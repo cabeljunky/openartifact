@@ -64,7 +64,7 @@
           "last_pulled_at": {"type": "string", "format": "date-time"},
           "security": {"$ref": "#/components/schemas/PackageSecurity"},
           "flagged": {"type": "boolean"},
-          "scanned_at": {"type": "string", "format": "date-time", "description": "Latest completed scan of `digest` or one of its platforms; absent when never scanned."}
+          "scanned_at": {"type": "string", "format": "date-time", "description": "Latest completed scan of `digest` or one of its platforms; absent when never scanned, and when nothing was found but not all platforms could be read (at most 100 are)."}
         }
       },
       "ProxyImageList": {

@@ -81,6 +81,7 @@
   "rl.members.moveDown": "下へ移動",
   "rl.security.unscanned": "未スキャン",
   "rl.security.clean": "問題なし",
+  "rl.security.flagged": "要確認",
   "rl.security.secrets_other": "シークレット {n} 件",
   "rl.security.more": "他 {n} 件",
   "rl.security.licenses_other": "ライセンスの問題 {n} 件",

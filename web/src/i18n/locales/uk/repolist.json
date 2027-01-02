@@ -93,6 +93,7 @@
   "rl.members.moveDown": "Вниз",
   "rl.security.unscanned": "Не сканувалося",
   "rl.security.clean": "Чисто",
+  "rl.security.flagged": "Потребує перегляду",
   "rl.security.secrets_one": "{n} секрет",
   "rl.security.secrets_other": "{n} секрету",
   "rl.security.secrets_few": "{n} секрети",

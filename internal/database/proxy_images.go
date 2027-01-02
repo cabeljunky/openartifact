@@ -17,7 +17,7 @@ import (
 func (p *ProxyCacheStore) ListProxyImages(ctx context.Context, opts models.ProxyImageOptions) ([]models.ProxyImage, int64, error) {
 	params := dbsqlc.ListProxyImagesParams{
 		RepoID: opts.RepoID, ByPulled: opts.ByPulled, Descending: opts.Descending,
-		PageLimit: int32(opts.Limit), PageOffset: int32((opts.Page - 1) * opts.Limit), //nolint:gosec // G115: the handler bounds both
+		PageLimit: toInt32(opts.Limit), PageOffset: toInt32((opts.Page - 1) * opts.Limit),
 	}
 	if opts.Query != "" {
 		params.QPattern = containsPattern(opts.Query)
@@ -43,7 +43,7 @@ func (p *ProxyCacheStore) ListProxyImages(ctx context.Context, opts models.Proxy
 	}
 
 	manifests, err := p.q.ListProxyImageManifests(ctx, dbsqlc.ListProxyImageManifestsParams{
-		RepoID: opts.RepoID, Images: names, PerImage: int32(opts.MaxManifests), //nolint:gosec // G115: a small constant
+		RepoID: opts.RepoID, Images: names, PerImage: toInt32(opts.MaxManifests),
 	})
 	if err != nil {
 		return nil, 0, fmt.Errorf("list manifests of proxy images: %w", err)

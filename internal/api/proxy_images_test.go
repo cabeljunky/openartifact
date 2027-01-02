@@ -139,6 +139,51 @@ func TestProxyImages(t *testing.T) {
 	}
 }
 
+// An index whose platforms are not all known is clean only as far as it was read.
+func TestProxyImagesPartialIndex(t *testing.T) {
+	scanned := time.Date(2026, 2, 1, 0, 0, 0, 0, time.UTC)
+	digest := strings.Repeat("a", 64)
+	index := func(platforms int) string {
+		return `{"manifests":[{"digest":"amd"}` + strings.Repeat(`,{"digest":"other"}`, platforms-1) + `]}`
+	}
+
+	for name, tt := range map[string]struct {
+		index   string
+		found   models.ArtifactSecurity
+		scanned bool
+	}{
+		"all read, clean":          {index: index(maxProxyIndexPlatforms), scanned: true},
+		"more platforms, clean":    {index: index(maxProxyIndexPlatforms + 1)},
+		"more platforms, findings": {index(maxProxyIndexPlatforms + 1), models.ArtifactSecurity{SecurityCounts: models.SecurityCounts{Low: 1}}, true},
+		"more platforms, secret":   {index(maxProxyIndexPlatforms + 1), models.ArtifactSecurity{Secrets: 1}, true},
+		"unreadable index":         {index: "{"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file := tt.found
+			file.ScannedAt = &scanned
+
+			db := &proxyImagesDB{
+				repo: &models.Repository{ID: "r", Name: "hub", Format: "docker", RepoType: "proxy"},
+				images: []models.ProxyImage{{Name: "app", Manifests: []models.ProxyImageManifest{
+					{ID: "f1", Ref: "1", IsTag: true, Digest: "sha256:" + digest, MediaType: "application/vnd.oci.image.index.v1+json"},
+				}}},
+				security: map[string]models.ArtifactSecurity{"f1": file},
+			}
+
+			w := serveProxyImages(t, db, indexBlobs{data: map[string]string{digest: tt.index}}, "hub/proxy-images")
+
+			var got responses.ProxyImageListResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || len(got.Images) != 1 {
+				t.Fatalf("status = %d, body = %s (%v)", w.Code, w.Body, err)
+			}
+
+			if img := got.Images[0]; (img.ScannedAt != nil) != tt.scanned || img.Security.Low != tt.found.Low {
+				t.Errorf("scanned = %v, security = %+v, want scanned %v", img.ScannedAt, img.Security, tt.scanned)
+			}
+		})
+	}
+}
+
 func TestProxyImagesRejects(t *testing.T) {
 	proxy := models.Repository{ID: "r", Name: "hub", Format: "docker", RepoType: "proxy"}
 	hosted, npm := proxy, proxy
