@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: 6ff40fb0ee364cf85a53db3ad62b4f3f5743da84f3d670f249d20a42b291a59f -->
+<!-- English source sha256: e46fbacb6e9d8498fcb38a85f6d06faae087307479628e1fe770b941af2388c6 -->
 
 # 托管、代理与组合仓库
 
@@ -218,7 +218,7 @@ raw 代理默认把每个文件都视为可变:它在 `cache_ttl_seconds` 后重
 过期时间只决定可变文件何时重新获取;已缓存的发布文件在代理存在期间会一直保留。代理有两个默认关闭的设置可以删除它:
 
 - `cache_max_age_days`:文件首次缓存指定天数后删除。在记录该时间之前缓存的文件,从其缓存条目创建时起算。
-- `cache_max_idle_days`:指定天数内没有被下载的文件会被删除。没有下载记录的文件从缓存时起算。下载记录最多每小时更新一次,所以正在使用的文件不会被删除。
+- `cache_max_idle_days`:指定天数内没有被下载的文件会被删除。没有下载记录的文件从缓存时起算。下载记录最多每小时更新一次(Docker manifest 为每分钟一次),所以正在使用的文件不会被删除。
 
 任一规则满足即删除。代理缓存 worker 每小时应用一次。被删除的文件会在下次请求时从上游重新获取,因此当上游不可用或上游已移除该文件时将无法提供。可以用 `POST` 或 `PATCH`(`null` 关闭某一项)、仓库设置(保留期部分)、声明式配置或 `oa` 设置:
 

@@ -214,7 +214,7 @@ The setting acts on files already cached when you turn it on. Turning it off han
 Expiry only decides when a mutable file is fetched again; a cached release file otherwise stays for as long as the proxy exists. Two settings of a proxy, both off by default, delete it:
 
 - `cache_max_age_days`: delete a file this many days after it was first cached. A file cached before that time was recorded counts from when its cache entry was created.
-- `cache_max_idle_days`: delete a file that has not been downloaded for this many days. A file with no recorded download counts from when it was cached. Downloads are recorded at most once an hour, so a file in use is never deleted.
+- `cache_max_idle_days`: delete a file that has not been downloaded for this many days. A file with no recorded download counts from when it was cached. Downloads are recorded at most once an hour (Docker manifests: once a minute), so a file in use is never deleted.
 
 Either rule is enough to delete a file. The proxy cache worker applies them once an hour. A deleted file is fetched from the upstream again on the next request, so it is unavailable while the upstream is down or after the upstream has removed it. Set both with `POST` or `PATCH` (`null` switches one off), in the repository's settings (under retention), declaratively, or with `oa`:
 
