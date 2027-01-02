@@ -21,6 +21,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       <FindingsTable
         v-model:page="page"
         :rows="shownFindings"
+        :artifact="artifact"
         :where="layerColumn"
         :limit="LIMIT"
         :loading="loading"
@@ -75,6 +76,8 @@ import { t, tp } from '../../i18n'
 const LIMIT = 10
 
 const props = defineProps<{
+  /** The image, as `name@version`. */
+  artifact: string
   findings: ImageFinding[]
   packages: ImagePackage[]
   scans: VulnScan[]

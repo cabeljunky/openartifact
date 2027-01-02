@@ -27,7 +27,7 @@ const PACKAGES = [
   { name: 'curl', version: '8', purl: '', licenses: [], layer: LAYERS[1] },
 ]
 const FOUND = [
-  { id: 'CVE-1', severity: 'HIGH', summary: '', package: 'bash@5', fixed_in: '' },
+  { id: 'CVE-2024-2511', severity: 'HIGH', summary: '', package: 'bash@5', fixed_in: '' },
   { id: 'CVE-2', severity: 'CRITICAL', summary: '', package: 'curl@8', fixed_in: '8.1' },
 ]
 
@@ -121,12 +121,22 @@ describe('ArtifactLayersTab', () => {
 
     await wrapper.findAll('[data-testid=layer-step]')[0]!.trigger('click')
     expect(rows()).toHaveLength(1)
-    expect(rows()[0]).toContain('CVE-1')
+    expect(rows()[0]).toContain('CVE-2024-2511')
 
     await wrapper.findAll('[data-testid=layer-step]')[0]!.trigger('click')
     await wrapper.get('[data-testid=layers-fixable]').setValue(true)
     expect(rows()).toHaveLength(1)
     expect(rows()[0]).toContain('CVE-2')
+  })
+
+  it('opens the details of a vulnerability with its upstream advisory', async () => {
+    await open()
+    await wrapper.findAll('[data-testid="finding-open"]').find((b) => b.text() === 'CVE-2024-2511')!.trigger('click')
+    await import('../../security/VulnerabilityDrawer.vue')
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('oci/api@1')
+    expect(document.querySelector('[data-testid="vulnerability-drawer"]')?.textContent).toContain('bash@5')
+    expect(document.querySelector('[data-testid="vulnerability-upstream"]')?.getAttribute('href')).toBe('https://nvd.nist.gov/vuln/detail/CVE-2024-2511')
   })
 
   it('opens on the platform the link asks for', async () => {

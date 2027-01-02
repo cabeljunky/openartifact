@@ -74,6 +74,16 @@ describe('ArtifactContentsTab', () => {
     expect(wrapper.get('[data-testid=contents-dependency]').text()).toContain('lodash@4.17.20')
   })
 
+  it('opens the details of a vulnerability in a bundled dependency', async () => {
+    await open()
+    await button('Vulnerabilities')!.trigger('click')
+    await wrapper.get('[data-testid="finding-open"]').trigger('click')
+    await import('../../security/VulnerabilityDrawer.vue')
+    await flushPromises()
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain('app@1')
+    expect(document.querySelector('[data-testid="vulnerability-drawer"]')?.textContent).toContain('lodash@4.17.20')
+  })
+
   it.each([
     ['a scan that did not look', null, 'Scan this package again'],
     ['a look-up that failed', { ...BUNDLED, status: 'failed' }, 'Not all dependencies'],

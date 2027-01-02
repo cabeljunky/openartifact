@@ -56,6 +56,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
       <FindingsTable
         v-model:page="page"
         :rows="shownFindings"
+        :artifact="itself"
         :where="{ label: t('artifact.contents.inside') }"
         :limit="LIMIT"
         :loading="scansLoading"

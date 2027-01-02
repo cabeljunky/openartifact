@@ -47,6 +47,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
     <div v-else-if="image" class="grid grid-cols-1 gap-8 min-[1800px]:grid-cols-2">
       <ImageLayerList class="min-w-0" :image="image" :counts="counts" :selected="layer" :selectable="admin && packages?.sbom === true" @select="layer = $event" />
       <ImageContents
+        :artifact="[ctx.pkgName.value, ctx.entry.value?.version].filter(Boolean).join('@')"
         v-if="admin"
         class="min-w-0"
         :findings="findings"
