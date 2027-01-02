@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: 80cdf1190728fe149e9916b20a4b52557db6ae83456482676e7a61da305c3be6 -->
+<!-- English source sha256: beca48ba5e8db2a4897007eb719c141e3e9a0aa9eccdf7da8075109c4e6747d2 -->
 
 # 安全问题汇总
 
@@ -78,6 +78,7 @@ curl -sS -H 'Authorization: Bearer <TOKEN>' \
 字段说明:
 
 - Docker 镜像的发现项用指向所扫描摘要的标签来显示:`repository/image` 和标签。当不再有任何标签指向该摘要时(例如 `latest` 被再次推送),`package_version` 是摘要,`package_name` 是该清单推送到的镜像。收件箱会缩短摘要,并链接到该镜像。
+- Docker 代理仓库缓存的镜像的发现项,用缓存清单的路径(`library/nginx/manifests/latest`)显示,不带版本,与软件包列表一致。只要清单还在缓存中就会列出,且从不标记为 `untagged`。
 - 从软件包页面启动的扫描会把软件包行 id 记为 `artifact_id`。列表会把它解析为软件包的名称和版本。如果软件包已不存在,两者都为空。id 永远不会被当作名称返回。
 - 代理仓库按路径(`pool/main/c/curl/curl_7.88.1-10_amd64.deb`)列出缓存的文件,且不带版本。`package_name` 和 `package_version` 保持扫描所记录的值;`path` 指明该文件,收件箱会链接到它的页面。
 - `title` 说明发现了什么:最严重漏洞的 id、未解决的许可证(否则是许可证)、最严重机密的描述,或 AI 备注的第一行(至多 160 个字符)。

@@ -432,6 +432,75 @@ func TestSecurityFindings_Untagged(t *testing.T) {
 	}
 }
 
+// A docker proxy has no tags or manifests of its own, only cached files. The scan
+// of a cached image is listed under the path the package list shows, by tag when
+// there is one, and is never untagged; that of an image no longer cached is not.
+func TestSecurityFindings_ImageOfADockerProxy(t *testing.T) {
+	f := newSecurityFixture(t)
+	repo := seedRepo(t, f.db, "hub-proxy", "docker")
+	digest := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+
+	for key, blob := range map[string]string{
+		"library/nginx/manifests/latest":         "1",
+		"library/nginx/manifests/" + digest("1"): "1",
+		"library/redis/manifests/" + digest("2"): "2",
+		"library/redis/blobs/" + digest("3"):     "3",
+	} {
+		mustExec(t, f.db, `INSERT INTO proxy_cache_entries (repository_id, cache_key, blob_key, status_code, expires_at)
+			VALUES ($1, $2, repeat($3, 64), 200, now())`, repo, key, blob)
+	}
+
+	// 3 is a cached layer, no image; 4 is not cached.
+	for _, c := range []string{"1", "2", "3", "4"} {
+		id := seedVulnResult(t, f.db, seedScanJob(t, f.db, repo, digest(c), "vuln", "osv", "completed", f.now),
+			`[{"id":"CVE-1","severity":"HIGH"}]`, 0, 1, 0, 0, false)
+		mustExec(
+			t,
+			f.db,
+			`UPDATE vuln_results SET package_name = $2, package_version = '', ecosystem = 'docker' WHERE id = $1`,
+			id,
+			digest(c),
+		)
+	}
+
+	nginx, redis := "library/nginx/manifests/latest@", "library/redis/manifests/"+digest("2")+"@"
+	tagged := false
+
+	for _, tc := range []struct {
+		name, q string
+		want    []string
+	}{
+		{"all", "", []string{nginx, redis}},
+		{"search by image", "library/nginx", []string{nginx}},
+		{"search without a match", "library/postgres", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			filter := models.FindingFilter{Scope: models.FindingScope{All: true}, Repo: "hub-proxy", Untagged: &tagged}
+
+			var got []string
+			for _, fd := range listAll(t, f, models.FindingListParams{FindingFilter: filter, Q: tc.q}).Findings {
+				got = append(got, fd.PackageName+"@"+fd.PackageVersion)
+			}
+
+			slices.Sort(got)
+
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("findings = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	s, err := f.pg.SecurityFindingsSummary(t.Context(), models.FindingFilter{Scope: models.FindingScope{All: true}, Repo: "hub-proxy"})
+	if err != nil || s.ByType["vuln"].Total != 2 || s.ByType["vuln"].Untagged != 0 {
+		t.Errorf("summary = %+v, %v; want 2 findings, none untagged", s, err)
+	}
+
+	rows, err := f.pg.q.RepoSecurityCounts(t.Context(), []string{repo})
+	if err != nil || len(rows) != 1 || rows[0].High != 2 {
+		t.Errorf("repository counts = %+v, %v; want 2 high", rows, err)
+	}
+}
+
 // The text filter matches the image name and tag a finding is shown with, and
 // only those: not a deleted tag, nor a tag of the same digest elsewhere.
 func TestSecurityFindings_SearchMatchesTheImageTag(t *testing.T) {
