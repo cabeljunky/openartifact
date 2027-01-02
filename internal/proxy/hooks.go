@@ -230,7 +230,20 @@ func isHTMLForPackage(format, key string, resp *http.Response) bool {
 
 	h, _ := hooks.Lookup(format)
 
+	return h.hasPackageExt(key)
+}
+
+func (h Hooks) hasPackageExt(key string) bool {
 	return slices.ContainsFunc(h.PackageExts, func(ext string) bool { return strings.HasSuffix(key, ext) })
+}
+
+// IsPackageFile reports whether key has the file extension of a package of the
+// format (Hooks.PackageExts) and is no index or metadata file. Unlike
+// FileCoordinates it does not need the file name to state a version.
+func IsPackageFile(format, key string) bool {
+	h, _ := hooks.Lookup(format)
+
+	return h.hasPackageExt(key) && (h.IsMetadata == nil || !h.IsMetadata(key))
 }
 
 // keyName is the last path segment of a cache key.

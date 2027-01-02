@@ -96,6 +96,11 @@ func TestBuildPURL_DebAndRPM(t *testing.T) {
 			"pkg:rpm/redhat/openssl@3.0.7-24.el9?distro=rhel-9",
 		},
 		{
+			"rpm whole version with release and epoch fields",
+			Package{Name: "openssl", Version: "1:3.0.7-24.el9", Release: "24.el9", Epoch: 1, Ecosystem: "rpm", Distro: "rhel-9"},
+			"pkg:rpm/redhat/openssl@3.0.7-24.el9?distro=rhel-9&epoch=1",
+		},
+		{
 			"rpm epoch field", Package{Name: "openssl", Version: "3.0.7-24.el9", Epoch: 1, Ecosystem: "rpm", Distro: "rhel-9"},
 			"pkg:rpm/redhat/openssl@3.0.7-24.el9?distro=rhel-9&epoch=1",
 		},
