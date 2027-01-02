@@ -4,7 +4,7 @@ SPDX-FileCopyrightText: The OpenArtifact Authors
 SPDX-License-Identifier: AGPL-3.0-or-later
 -->
 
-<!-- English source sha256: 043d49ea492acd42c8c05e4e5719a96a0265c3e572b33c1287d9e4d08b423f5b -->
+<!-- English source sha256: fba6066693c5df947dccac0c69ea41935790a2fe481dd0407e57e107f93e933b -->
 
 # 从 Nexus 和 Artifactory 迁移
 
@@ -78,7 +78,7 @@ oa import artifactory --source-url https://acme.jfrog.io/artifactory \
 
 ### 没有 Nexus 或 Artifactory 导入器的格式
 
-OpenArtifact 支持 31 种格式;以下 15 种没有 Nexus 或 Artifactory 导入器,会针对该 `--repo` 报错拒绝:`ansible`、`apk`、`cocoapods`、`composer`、`cran`、`gitlfs`、`homebrew`、`huggingface`、`nix`、`p2`、`pacman`、`pub`、`swift`、`terraform` 和 `xbps`。其中四种不能发布软件包,请改为创建代理仓库:[`cocoapods`](../formats/cocoapods.md#创建代理仓库)、[`homebrew`](../../formats/homebrew.md#create-a-proxy-repository)(英文)、[`huggingface`](../formats/huggingface.md#创建代理仓库)和 [`p2`](../formats/p2.md#创建代理仓库)。请在 OpenArtifact 中重建其余仓库,并用原生客户端发布它们的软件包;`xbps` 则[用 `curl` 上传](../formats/xbps.md#上传)。[从 OpenArtifact 0.14 升级](openartifact.md)里的 0.14 导入器覆盖了 0.14 已有的那些(不含 `cocoapods`、`cran`、`gitlfs`、`homebrew`、`p2`、`pub`、`swift` 和 `xbps`),但只适用于 OpenArtifact 源端。
+OpenArtifact 支持 31 种格式;以下 15 种没有 Nexus 或 Artifactory 导入器,会针对该 `--repo` 报错拒绝:`ansible`、`apk`、`cocoapods`、`composer`、`cran`、`gitlfs`、`homebrew`、`huggingface`、`nix`、`p2`、`pacman`、`pub`、`swift`、`terraform` 和 `xbps`。其中三种不能发布软件包,请改为创建代理仓库:[`cocoapods`](../formats/cocoapods.md#创建代理仓库)、[`huggingface`](../formats/huggingface.md#创建代理仓库)和 [`p2`](../formats/p2.md#创建代理仓库)。请在 OpenArtifact 中重建其余仓库,并用原生客户端发布它们的软件包;[`homebrew`](../../formats/homebrew.md#publish)(英文)和 [`xbps`](../formats/xbps.md#上传) 则用 `curl` 上传。[从 OpenArtifact 0.14 升级](openartifact.md)里的 0.14 导入器覆盖了 0.14 已有的那些(不含 `cocoapods`、`cran`、`gitlfs`、`homebrew`、`p2`、`pub`、`swift` 和 `xbps`),但只适用于 OpenArtifact 源端。
 
 ## 旗标
 

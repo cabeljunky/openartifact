@@ -39,6 +39,7 @@ var itemFormatCases = []itemFormatCase{
 	{"composer", "composer", "acme/lib", "1.0.0", "acme/lib/1.0.0/lib-1.0.0.zip", "lib-1.0.0.zip", nil},
 	{"conan", "conan", "zlib", "1.3", "zlib/1.3/_/_/rev1/export/conan_sources.tgz", "conan_sources.tgz", nil},
 	{"conda", "conda", "numpy", "1.0", "linux-64/numpy-1.0-py39_0.conda", "numpy-1.0-py39_0.conda", nil},
+	{"homebrew bottle", "homebrew", "hello", "1.0", "bottles/hello-1.0.sonoma.bottle.tar.gz", "hello-1.0.sonoma.bottle.tar.gz", nil},
 	{"cran source", "cran", "glue", "1.7.0", "src/contrib/glue_1.7.0.tar.gz", "glue_1.7.0.tar.gz", nil},
 	{"cran binary", "cran", "glue", "1.7.0", "bin/windows/contrib/4.5/glue_1.7.0.zip", "glue_1.7.0.zip", nil},
 	{"deb", "deb", "foo", "1.0", "pool/main/f/foo/foo_1.0_amd64.deb", "foo_1.0_amd64.deb", nil},

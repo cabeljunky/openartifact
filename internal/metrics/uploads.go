@@ -39,6 +39,7 @@ const (
 	FormatGitLFS    = "gitlfs"
 	FormatPub       = "pub"
 	FormatCRAN      = "cran"
+	FormatHomebrew  = "homebrew"
 	FormatSwift     = "swift"
 	FormatXbps      = "xbps"
 )

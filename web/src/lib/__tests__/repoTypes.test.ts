@@ -24,8 +24,8 @@ describe('allowedFormats', () => {
     expect(allowedFormats('proxy')).toContain('pacman')
     expect(allowedFormats('group')).toContain('pacman')
   })
-  it('offers every format but huggingface, p2, cocoapods and homebrew for hosted repositories', () => {
-    expect(allowedFormats('hosted')).toEqual(ALL_FORMATS.filter((f) => f !== 'huggingface' && f !== 'p2' && f !== 'cocoapods' && f !== 'homebrew'))
+  it('offers every format but huggingface, p2 and cocoapods for hosted repositories', () => {
+    expect(allowedFormats('hosted')).toEqual(ALL_FORMATS.filter((f) => f !== 'huggingface' && f !== 'p2' && f !== 'cocoapods'))
   })
   it('offers gitlfs for hosted repositories only', () => {
     expect(allowedFormats('hosted')).toContain('gitlfs')
@@ -66,7 +66,7 @@ describe('allowedFormats', () => {
   })
   it('does not leak the shared format list through mutation', () => {
     allowedFormats('hosted').pop()
-    expect(allowedFormats('hosted')).toEqual(ALL_FORMATS.filter((f) => f !== 'huggingface' && f !== 'p2' && f !== 'cocoapods' && f !== 'homebrew'))
+    expect(allowedFormats('hosted')).toEqual(ALL_FORMATS.filter((f) => f !== 'huggingface' && f !== 'p2' && f !== 'cocoapods'))
   })
 })
 

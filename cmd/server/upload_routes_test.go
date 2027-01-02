@@ -108,6 +108,12 @@ var documentedUploads = map[string]documentedUpload{ //nolint:gochecknoglobals /
 		"PUT <branch>/<repo>/<arch>/<name>-<version>.apk",
 		"curl -T my-pkg-1.0-r0.apk",
 	},
+	"homebrew": {
+		http.MethodPut,
+		"/repos/{name}/*",
+		"PUT /bottles/NAME-VERSION.TAG.bottle.tar.gz",
+		"-T hello--1.0.0.arm64_tahoe.bottle.tar.gz",
+	},
 	"composer": {
 		http.MethodPut,
 		"/repos/{name}/*",

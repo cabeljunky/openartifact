@@ -245,6 +245,7 @@
   "trash.kind.gitlfs_object": "Git LFS オブジェクト",
   "trash.kind.go_module": "Go モジュール",
   "trash.kind.helm_chart": "Helm チャート",
+  "trash.kind.homebrew_bottle": "Homebrew bottle",
   "trash.kind.ivy_artifact": "Ivy アーティファクト",
   "trash.kind.maven_artifact": "Maven アーティファクト",
   "trash.kind.npm_version": "npm バージョン",

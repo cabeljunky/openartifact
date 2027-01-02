@@ -175,6 +175,7 @@ func TestEveryFormatHasUploadLabel(t *testing.T) {
 		"gitlfs":     metrics.FormatGitLFS,
 		"gomod":      metrics.FormatGo,
 		"helm":       metrics.FormatHelm,
+		"homebrew":   metrics.FormatHomebrew,
 		"ivy":        metrics.FormatIvy,
 		"maven":      metrics.FormatMaven,
 		"nix":        metrics.FormatNix,

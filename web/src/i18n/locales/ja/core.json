@@ -148,6 +148,7 @@
   "upload.maven.version": "バージョン",
   "upload.maven.versionHint": "リリース バージョン、または -SNAPSHOT バージョン。",
   "upload.hint.helm": "`helm package` で作成したチャート パッケージ (.tgz) をアップロードします。",
+  "upload.hint.homebrew": "brew bottle で作成した bottle (.bottle.tar.gz)。ファイル名は変更しないでください。",
   "upload.hint.rubygems": "`gem build` で作成した .gem ファイルをアップロードします。",
   "upload.hint.nuget": ".nupkg パッケージをアップロードします。",
   "upload.hint.ansible": "`ansible-galaxy collection build` で作成したコレクションのタール ボールをアップロードします。名前空間、名前、バージョンはアーカイブから読み取られます。",

@@ -148,6 +148,7 @@
   "upload.maven.version": "Версія",
   "upload.maven.versionHint": "Релізна версія або версія -SNAPSHOT.",
   "upload.hint.helm": "Завантажте пакет чарта (.tgz), створений командою `helm package`.",
+  "upload.hint.homebrew": "Файли bottle, створені командою brew bottle (.bottle.tar.gz). Не змінюйте назву файлу.",
   "upload.hint.rubygems": "Завантажте файл .gem, зібраний командою `gem build`.",
   "upload.hint.nuget": "Завантажте пакети .nupkg.",
   "upload.hint.ansible": "Завантажте tarball колекції, створений командою `ansible-galaxy collection build`. Її простір імен, назву та версію буде прочитано з архіву.",

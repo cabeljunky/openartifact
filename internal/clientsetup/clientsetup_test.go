@@ -48,6 +48,7 @@ func allFormats() []string {
 		"docker",
 		"gitlfs", "go",
 		"helm",
+		"homebrew",
 		"huggingface",
 		"ivy",
 		"maven",

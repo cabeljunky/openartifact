@@ -104,7 +104,7 @@ func trashKinds() []string {
 		"go_module", "cargo_crate", "composer", "rubygems_gem", "conda_package", "pacman", "ansible", "pub", "conan_package",
 		"terraform_module", "nix_path", "apk_package", "helm_chart", "raw_artifact",
 		"docker_manifest", "docker_tag", "rpm_package", "deb_package", "gitlfs_object",
-		"cran_package", "swift_release", "xbps_package",
+		"cran_package", "homebrew_bottle", "swift_release", "xbps_package",
 	}
 }
 
