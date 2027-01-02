@@ -223,8 +223,10 @@ var credentials = map[string]map[string]Credential{ //nolint:gochecknoglobals //
 	},
 	"homebrew": {
 		"Homebrew": {
-			Env:  []string{"HOMEBREW_DOCKER_REGISTRY_TOKEN"},
-			Note: "HOMEBREW_DOCKER_REGISTRY_TOKEN carries the token for the bottles; brew sends no credentials for the package index.",
+			Env:   []string{"HOMEBREW_DOCKER_REGISTRY_TOKEN", "HOMEBREW_CURLRC"},
+			Files: []string{"~/.netrc"},
+			Note: "Proxy: HOMEBREW_DOCKER_REGISTRY_TOKEN carries the token for the bottles; brew sends no credentials for the package index. " +
+				"Hosted: a ~/.netrc entry, read when HOMEBREW_CURLRC names a file with the line \"netrc\".",
 		},
 	},
 	"ansible": {

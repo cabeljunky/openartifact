@@ -26,7 +26,7 @@ Proxy and group repositories use the same client URLs as hosted ones.
 
 ## Type and format support
 
-Every format except gitlfs can be a proxy, every format except cocoapods, gitlfs, homebrew and p2 can be a group, and every format except cocoapods, homebrew, huggingface and p2 can be hosted (a hosted cocoapods, homebrew, huggingface or p2 repository, a group cocoapods, homebrew or p2 repository and a proxy or group gitlfs repository are refused with `400 validation_failed`). Proxy repositories are read-only: uploads and deletes answer `405`. So are groups, unless a [deploy target](#publishing-through-a-group-deploy-target) is set: then a publish sent to the group is stored in that hosted member (deletes still answer `405`).
+Every format except gitlfs can be a proxy, every format except cocoapods, gitlfs, homebrew and p2 can be a group, and every format except cocoapods, huggingface and p2 can be hosted (a hosted cocoapods, huggingface or p2 repository, a group cocoapods, homebrew or p2 repository and a proxy or group gitlfs repository are refused with `400 validation_failed`). Proxy repositories are read-only: uploads and deletes answer `405`. So are groups, unless a [deploy target](#publishing-through-a-group-deploy-target) is set: then a publish sent to the group is stored in that hosted member (deletes still answer `405`).
 
 A proxy needs an `upstream_url`; a raw proxy can take [several](#several-upstreams-in-one-raw-proxy) instead. These formats have a default, so you may leave it out:
 

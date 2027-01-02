@@ -148,6 +148,7 @@
   "upload.maven.version": "Versão",
   "upload.maven.versionHint": "Uma versão release ou uma versão -SNAPSHOT.",
   "upload.hint.helm": "Envie um pacote de chart (.tgz) criado por `helm package`.",
+  "upload.hint.homebrew": "Bottles criados com brew bottle (.bottle.tar.gz). Mantenha o nome do arquivo.",
   "upload.hint.rubygems": "Envie um arquivo .gem criado por `gem build`.",
   "upload.hint.nuget": "Envie pacotes .nupkg.",
   "upload.hint.ansible": "Envie um tarball de coleção criado por `ansible-galaxy collection build`. Namespace, nome e versão são lidos do arquivo.",

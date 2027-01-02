@@ -153,6 +153,7 @@ const KIND_LABELS = {
   apk_package: 'trash.kind.apk_package',
   gitlfs_object: 'trash.kind.gitlfs_object',
   cran_package: 'trash.kind.cran_package',
+  homebrew_bottle: 'trash.kind.homebrew_bottle',
   terraform_module: 'trash.kind.terraform_module',
   pacman: 'trash.kind.pacman',
   nix_path: 'trash.kind.nix_path',

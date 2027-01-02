@@ -7,7 +7,7 @@ import { canUpload, fieldError, goEscape, initialValues, parsePythonDist, readGo
 
 describe('uploadMode', () => {
   it('uploads the formats the browser can publish, shows commands for nix and nothing for the rest', () => {
-    for (const f of ['apk', 'deb', 'rpm', 'pacman', 'raw', 'npm', 'pypi', 'maven', 'helm', 'rubygems', 'nuget', 'conda', 'composer', 'terraform', 'ansible', 'go']) {
+    for (const f of ['apk', 'deb', 'rpm', 'pacman', 'homebrew', 'raw', 'npm', 'pypi', 'maven', 'helm', 'rubygems', 'nuget', 'conda', 'composer', 'terraform', 'ansible', 'go']) {
       expect(uploadMode(f)).toBe('upload')
       expect(canUpload(f)).toBe(true)
     }

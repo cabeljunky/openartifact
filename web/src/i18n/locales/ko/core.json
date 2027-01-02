@@ -148,6 +148,7 @@
   "upload.maven.version": "버전",
   "upload.maven.versionHint": "릴리스 버전 또는 -SNAPSHOT 버전입니다.",
   "upload.hint.helm": "`helm package`로 만든 차트 패키지(.tgz)를 업로드합니다.",
+  "upload.hint.homebrew": "brew bottle로 만든 bottle(.bottle.tar.gz). 파일 이름을 바꾸지 마세요.",
   "upload.hint.rubygems": "`gem build`로 만든 .gem 파일을 업로드합니다.",
   "upload.hint.nuget": ".nupkg 패키지를 업로드합니다.",
   "upload.hint.ansible": "`ansible-galaxy collection build`로 만든 컬렉션 타르볼을 업로드합니다. 네임스페이스, 이름, 버전은 아카이브에서 읽습니다.",
