@@ -1,7 +1,7 @@
 -- The images of a docker proxy repository, read from the keys of its cached
 -- manifests ("<image>/manifests/<tag or digest>"). Both queries use
--- idx_proxy_cache_docker_image. A reference "sha256:<hex>" is a digest, and
--- "sha256-<hex>..." the tag under which clients store signatures and
+-- idx_proxy_cache_docker_image. A reference "sha256:<hex>" or "sha512:<hex>" is a
+-- digest, and "sha256-<hex>..." the tag under which clients store signatures and
 -- attestations of that digest: neither counts as a tag of the image.
 
 -- name: ListProxyImages :many
@@ -16,11 +16,11 @@ WITH manifests AS (
     WHERE e.repository_id = sqlc.arg(repo_id)::uuid AND e.status_code = 200 AND e.blob_key IS NOT NULL
       AND substring(e.cache_key FROM '^(.+)/manifests/[^/]+$') IS NOT NULL
 ), images AS (
-    SELECT m.image, count(*) FILTER (WHERE m.ref !~ '^sha256[:-][0-9a-f]{64}') AS tag_count, max(m.pulled_at) AS pulled_at
+    SELECT m.image, count(*) FILTER (WHERE m.ref !~ '^sha(256|512)[:-][0-9a-f]{64}') AS tag_count, max(m.pulled_at) AS pulled_at
     FROM manifests m
     GROUP BY m.image
     HAVING sqlc.arg(q_pattern)::text = '' OR m.image ILIKE sqlc.arg(q_pattern)::text
-        OR bool_or(m.ref !~ '^sha256[:-][0-9a-f]{64}' AND m.ref ILIKE sqlc.arg(q_pattern)::text)
+        OR bool_or(m.ref !~ '^sha(256|512)[:-][0-9a-f]{64}' AND m.ref ILIKE sqlc.arg(q_pattern)::text)
 ), page AS (
     SELECT i.image, i.tag_count, i.pulled_at, count(*) OVER () AS total
     FROM images i
@@ -31,10 +31,12 @@ WITH manifests AS (
     LIMIT sqlc.arg(page_limit)::int OFFSET sqlc.arg(page_offset)::int
 )
 SELECT p.image::text AS image, p.tag_count::bigint AS tag_count, p.pulled_at::timestamptz AS pulled_at, p.total::bigint AS total,
-       -- the range is every key that starts with "<image>/blobs/" ('0' follows '/')
+       -- the range is every key that starts with "<image>/blobs/" ('0' follows '/');
+       -- a further '/' makes it the key of an image nested below that name
        (SELECT COALESCE(sum(b.size_bytes), 0) FROM proxy_cache_entries b
         WHERE b.repository_id = sqlc.arg(repo_id)::uuid AND b.status_code = 200 AND b.blob_key IS NOT NULL
-          AND b.cache_key ~>=~ (p.image || '/blobs/') AND b.cache_key ~<~ (p.image || '/blobs0'))::bigint AS size_bytes
+          AND b.cache_key ~>=~ (p.image || '/blobs/') AND b.cache_key ~<~ (p.image || '/blobs0')
+          AND strpos(substr(b.cache_key, length(p.image) + length('/blobs/') + 1), '/') = 0)::bigint AS size_bytes
 FROM page p
 ORDER BY CASE WHEN sqlc.arg(by_pulled)::bool AND sqlc.arg(descending)::bool THEN p.pulled_at END DESC,
          CASE WHEN sqlc.arg(by_pulled)::bool AND NOT sqlc.arg(descending)::bool THEN p.pulled_at END,
@@ -55,7 +57,7 @@ FROM (
            ) AS position
     FROM (
         SELECT e.id, substring(e.cache_key FROM '^(.+)/manifests/[^/]+$') AS image, substring(e.cache_key FROM '[^/]+$') AS ref,
-               substring(e.cache_key FROM '[^/]+$') !~ '^sha256[:-][0-9a-f]{64}' AS is_tag,
+               substring(e.cache_key FROM '[^/]+$') !~ '^sha(256|512)[:-][0-9a-f]{64}' AS is_tag,
                e.blob_key, COALESCE(e.content_type, '') AS media_type, COALESCE(e.last_downloaded_at, e.updated_at) AS pulled_at
         FROM proxy_cache_entries e
         WHERE e.repository_id = sqlc.arg(repo_id)::uuid AND e.status_code = 200 AND e.blob_key IS NOT NULL

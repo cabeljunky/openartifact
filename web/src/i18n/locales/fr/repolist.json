@@ -85,6 +85,7 @@
   "rl.members.moveDown": "Descendre",
   "rl.security.unscanned": "Non analysé",
   "rl.security.clean": "Sain",
+  "rl.security.flagged": "À examiner",
   "rl.security.secrets_one": "{n} secret",
   "rl.security.secrets_other": "{n} secrets",
   "rl.security.more": "+{n} de plus",

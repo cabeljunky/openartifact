@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openartifact/openartifact/internal/auth"
 	"github.com/openartifact/openartifact/internal/database/models"
@@ -155,6 +156,23 @@ func TestOrigin_DownloadTimeIsRefreshedAtMostOncePerInterval(t *testing.T) {
 
 	if e := f.db.entry("repo-1", originJar); e.LastDownloadedAt == nil {
 		t.Error("last_downloaded_at not recorded")
+	}
+}
+
+func TestRecordInterval(t *testing.T) {
+	for name, tt := range map[string]struct {
+		format, key string
+		want        time.Duration
+	}{
+		"docker tag":            {"docker", "library/alpine/manifests/3.20", manifestRefreshInterval},
+		"docker layer":          {"docker", "library/manifests/blobs/sha256:00", downloadRefreshInterval},
+		"manifest of a formula": {"homebrew", "v2/homebrew/core/jq/manifests/1.8.2", downloadRefreshInterval},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := recordInterval(&models.Repository{Format: tt.format}, tt.key); got != tt.want {
+				t.Errorf("recordInterval(%s, %s) = %v, want %v", tt.format, tt.key, got, tt.want)
+			}
+		})
 	}
 }
 

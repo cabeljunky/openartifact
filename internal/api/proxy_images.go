@@ -129,7 +129,7 @@ func (h *ProxyImagesHandler) handleList(w http.ResponseWriter, r *http.Request) 
 
 	var ids []string
 	for _, s := range scans {
-		ids = append(ids, s...)
+		ids = append(ids, s.ids...)
 	}
 
 	security, err := h.db.ArtifactSecurity(r.Context(), repo.ID, ids)
@@ -142,7 +142,7 @@ func (h *ProxyImagesHandler) handleList(w http.ResponseWriter, r *http.Request) 
 		Total: total, Page: opts.Page, Limit: opts.Limit, Images: make([]responses.ProxyImageResponse, len(images)),
 	}
 	for i, img := range images {
-		resp.Images[i] = proxyImageResponse(img, worstArtifactSecurity(scans[i], security))
+		resp.Images[i] = proxyImageResponse(img, imageSecurity(scans[i], security))
 	}
 
 	writeJSON(w, http.StatusOK, resp)
@@ -173,10 +173,17 @@ func proxyImageResponse(img models.ProxyImage, sec models.ArtifactSecurity) resp
 	return out
 }
 
+// imageScans is what the scans of an image can be recorded under.
+type imageScans struct {
+	ids []string
+	// partial reports that not all platforms of the image are among ids.
+	partial bool
+}
+
 // scannedAs returns, per image, what a scan of its first manifest can be
 // recorded under: the cached file, its digest, and the digests of its platforms.
-func (h *ProxyImagesHandler) scannedAs(ctx context.Context, repo *models.Repository, images []models.ProxyImage) [][]string {
-	out := make([][]string, len(images))
+func (h *ProxyImagesHandler) scannedAs(ctx context.Context, repo *models.Repository, images []models.ProxyImage) []imageScans {
+	out := make([]imageScans, len(images))
 
 	var group errgroup.Group
 
@@ -188,20 +195,21 @@ func (h *ProxyImagesHandler) scannedAs(ctx context.Context, repo *models.Reposit
 		}
 
 		m := img.Manifests[0]
-		out[i] = []string{m.ID, m.Digest}
+		out[i].ids = []string{m.ID, m.Digest}
 
 		if !isImageIndex(m.MediaType) {
 			continue
 		}
 
 		group.Go(func() error {
-			platforms, err := h.indexPlatforms(ctx, m.Digest)
+			platforms, complete, err := h.indexPlatforms(ctx, m.Digest)
 			if err != nil {
 				// The image is listed all the same, without the scans of its platforms.
 				h.log.Warnw("list proxy images: reading an image index", "repository", repo.Name, "digest", m.Digest, "error", err)
 			}
 
-			out[i] = append(out[i], platforms...)
+			out[i].ids = append(out[i].ids, platforms...)
+			out[i].partial = !complete
 
 			return nil
 		})
@@ -216,15 +224,16 @@ func isImageIndex(mediaType string) bool {
 	return strings.Contains(mediaType, ".index.") || strings.Contains(mediaType, ".list.")
 }
 
-// indexPlatforms returns the digests of the manifests in a cached index.
-func (h *ProxyImagesHandler) indexPlatforms(ctx context.Context, digest string) ([]string, error) {
+// indexPlatforms returns the digests of the manifests in a cached index, at most
+// maxProxyIndexPlatforms, and whether those are all of them.
+func (h *ProxyImagesHandler) indexPlatforms(ctx context.Context, digest string) ([]string, bool, error) {
 	rc, err := h.blobs.Get(ctx, strings.TrimPrefix(digest, "sha256:"))
 	if errors.Is(err, storage.ErrBlobNotFound) {
-		return nil, nil // evicted since it was listed
+		return nil, false, nil // evicted since it was listed
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("open index: %w", err)
+		return nil, false, fmt.Errorf("open index: %w", err)
 	}
 
 	defer func() { _ = rc.Close() }()
@@ -235,7 +244,7 @@ func (h *ProxyImagesHandler) indexPlatforms(ctx context.Context, digest string) 
 		} `json:"manifests"`
 	}
 	if err := json.NewDecoder(io.LimitReader(rc, maxProxyIndexBytes)).Decode(&index); err != nil {
-		return nil, fmt.Errorf("decode index: %w", err)
+		return nil, false, fmt.Errorf("decode index: %w", err)
 	}
 
 	digests := make([]string, 0, min(len(index.Manifests), maxProxyIndexPlatforms))
@@ -243,7 +252,20 @@ func (h *ProxyImagesHandler) indexPlatforms(ctx context.Context, digest string) 
 		digests = append(digests, m.Digest)
 	}
 
-	return digests, nil
+	return digests, len(digests) == len(index.Manifests), nil
+}
+
+// imageSecurity is the scan state of an image. Without findings in an incomplete
+// set of platforms the image counts as not scanned, not as clean.
+func imageSecurity(scans imageScans, security map[string]models.ArtifactSecurity) models.ArtifactSecurity {
+	worst := worstArtifactSecurity(scans.ids, security)
+
+	found := worst.Critical+worst.High+worst.Medium+worst.Low+worst.Secrets > 0 || worst.Quarantined
+	if scans.partial && !found {
+		worst.ScannedAt = nil
+	}
+
+	return worst
 }
 
 // worstArtifactSecurity combines scans of the same image. The platforms of an

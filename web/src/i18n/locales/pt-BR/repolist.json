@@ -85,6 +85,7 @@
   "rl.members.moveDown": "Mover para baixo",
   "rl.security.unscanned": "Sem varredura",
   "rl.security.clean": "Limpo",
+  "rl.security.flagged": "Requer revisão",
   "rl.security.secrets_one": "{n} segredo",
   "rl.security.secrets_other": "{n} segredos",
   "rl.security.more": "+{n} mais",
